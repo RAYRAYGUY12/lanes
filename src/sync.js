@@ -1,7 +1,9 @@
 // Google sign-in and syncing over Firebase's REST APIs. The phone's own copy always comes first; this keeps an account copy in step.
 import { FIREBASE as F } from './config.js';
+import { native } from './native.js';
 
-export const enabled = () => !!(F.apiKey && F.projectId && F.clientId);
+// Google refuses to sign people in inside an app's own window, so the iPhone app needs its own way in first.
+export const enabled = () => !native && !!(F.apiKey && F.projectId && F.clientId);
 
 // ---------- what gets synced: one document per day, workout or list ----------
 const LISTS = ['foods', 'meals', 'weights', 'routines', 'exercises'];

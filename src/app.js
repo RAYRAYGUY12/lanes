@@ -97,7 +97,7 @@ function accountSection() {
   const a = Y.account();
   return h('section.set.stack', { id: 'account' }, h('h2', null, 'Account'), a ? [h('p', null, a.email), h('p.note', { id: 'sync', role: 'status' }, SYNC[sync.state]()),
     sync.state === 'signin' && btn('Sign in again', () => signIn(), 'main', { style: 'width:100%' }), h('div.row', null, btn('Sync now', async () => { sync = { ...sync, state: 'ok' }; await syncNow(); }, 'grow'), btn('Sign out', signOut, 'grow')), btn('Delete account and data', removeAccount, 'text')]
-    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and guy to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' })]);
+    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and Zeus to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' })]);
 }
 async function foods() {
   if (!usda) {
