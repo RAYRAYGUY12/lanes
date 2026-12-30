@@ -131,3 +131,54 @@ export function checkBackup(b) {
   if (!b.meals.every(m => obj(m) && typeof m.name === 'string' && Array.isArray(m.items) && m.items.every(entry))) fail('a saved meal is damaged.');
   return b;
 }
+
+// ---------- fuel check: learns what your body uses from food eaten and weight trend ----------
+const KCAL_PER_KG = 7700, WINDOW = 28;
+const dayNum = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+
+/** Least-squares slope in kg/day with its standard error, so noisy scales lead to "not sure yet", not a wrong answer. */
+export function trend(points) {
+  const n = points.length, mx = points.reduce((s, p) => s + p[0], 0) / n, my = points.reduce((s, p) => s + p[1], 0) / n;
+  const sxx = points.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+  const slope = points.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / sxx;
+  const sse = points.reduce((s, p) => s + (p[1] - my - slope * (p[0] - mx)) ** 2, 0);
+  return { slope, mean: my, se: Math.sqrt(sse / (n - 2) / sxx) };
+}
+
+/**
+ * Answers one question: is this person eating enough? By design it can only suggest eating more, never less.
+ * status: learning | enough | raise (targets are too low) | under (targets are fine, eating isn't reaching them)
+ */
+export function fuelCheck(days, weights, settings, today) {
+  const end = dayNum(today), inWin = k => dayNum(k) > end - WINDOW && dayNum(k) <= end;
+  const pts = Object.keys(weights).filter(inWin).sort().map(k => [dayNum(k), weights[k]]);
+  const first = pts[0]?.[0] ?? end, last = pts.at(-1)?.[0] ?? end, span = last - first;
+  const eaten = Object.keys(days).filter(k => inWin(k) && k !== today && days[k].entries.length).map(k => ({ k, kcal: total(days[k].entries).k }));
+  const learning = { status: 'learning', weighIns: pts.length, foodDays: eaten.length };
+  if (pts.length < 6 || span < 14) return learning;
+  const inSpan = eaten.filter(e => dayNum(e.k) >= first && dayNum(e.k) <= last);
+  // A day far below the usual is almost always a half-logged day. Counting it would make needs look too small.
+  const mid = inSpan.map(e => e.kcal).sort((a, b) => a - b)[inSpan.length >> 1] || 0, full = inSpan.filter(e => e.kcal >= mid / 2);
+  if (full.length < 10 || full.length < span * 0.7) return learning;
+  const t = trend(pts), avg = full.reduce((s, e) => s + e.kcal, 0) / full.length, burn = avg - t.slope * KCAL_PER_KG;
+  if (t.se * KCAL_PER_KG > 300 || burn < 1200 || burn > 7000) return { ...learning, noisy: true };
+  const need = burn + (settings.mode === 'bulk' ? 300 : 150); // the extra covers growth
+  const goals = full.map(e => targets(settings, days[e.k].type)), goal = goals[0] && goals.reduce((s, g) => s + kcalFromMacros(g), 0) / goals.length;
+  const carbs = x => Math.min(100, Math.ceil(x / 4 / 5) * 5);
+  const out = { need, burn, losingFast: t.slope * 7 < -0.005 * t.mean, days: full.length, weighIns: pts.length };
+  if (need - avg <= 100) return { ...out, status: 'enough' };
+  if (goal == null || need - goal > 80) return { ...out, status: 'raise', carbs: carbs(need - (goal ?? avg)) };
+  return { ...out, status: 'under', carbs: carbs(need - avg) };
+}
+
+/** Groups logged days for the nutrition chart. Each bucket is an average per logged day. */
+export function buckets(days, from, to, size) {
+  const out = [], a = dayNum(from), b = dayNum(to);
+  for (let s = a; s <= b; s += size) {
+    const ks = []; for (let i = s; i < Math.min(s + size, b + 1); i++) { const k = shiftDay(from, i - a); if (days[k]?.entries.length) ks.push(k); }
+    const m = ZERO(); for (const k of ks) { const t = total(days[k].entries); for (const x in m) m[x] += t[x] / ks.length; }
+    out.push({ from: shiftDay(from, s - a), to: shiftDay(from, Math.min(s + size - 1, b) - a), n: ks.length, ...m });
+  }
+  return out;
+}
+export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
