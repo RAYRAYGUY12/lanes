@@ -18,3 +18,5 @@ export const all = async () => {
 };
 /** One transaction: either everything is replaced or nothing is. */
 export const replaceAll = o => run('readwrite', s => { s.clear(); for (const k in o) s.put(o[k], k); });
+/** Saves several keys at once: all of them or none. An undefined value removes the key. */
+export const putAll = o => run('readwrite', s => { for (const k in o) if (o[k] === undefined) s.delete(k); else s.put(o[k], k); });

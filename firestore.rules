@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only these people can use sign-in. Put real addresses in the Firebase console, never in this public file.
+    // Take the list away only once the app has a privacy policy.
+    function allowed() {
+      return request.auth.token.email_verified == true && request.auth.token.email in ['you@example.com'];
+    }
+    // Everyone can reach their own data and nothing else. All other paths are refused.
+    match /users/{uid}/kv/{key} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid && allowed();
+      allow create, update: if request.auth != null && request.auth.uid == uid && allowed()
+        && request.resource.data.keys().hasOnly(['v', 'u']) && request.resource.data.u == request.time;
+    }
+  }
+}

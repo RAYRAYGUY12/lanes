@@ -57,7 +57,8 @@ test('everyday searches put the right food near the top, fast', () => {
   const want = { 'chicken breast': 'Chicken breast, cooked', 'white rice': 'White rice, cooked', eggs: 'Egg, whole, raw', banana: 'Banana', 'greek yogurt': 'Greek yogurt, plain, nonfat',
     'ground beef': 'Ground beef 80/20, cooked', salmon: 'Salmon, cooked', 'peanut butter': 'Peanut butter, smooth', broccoli: 'Broccoli, raw', 'whole milk': 'Milk, whole',
     'sweet potato': 'Sweet potato, baked', 'olive oil': 'Olive oil', oatmeal: 'Oatmeal, dry oats', avocado: 'Avocado', pasta: 'Pasta, cooked', steak: 'Steak, sirloin, cooked',
-    potatoes: 'Baked potato, with skin', tomatoes: 'Tomato, raw', strawberry: 'Strawberries', cheese: 'Cheddar cheese', bread: 'White bread', milk: 'Milk, whole', whey: 'Whey protein powder' };
+    potatoes: 'Baked potato, with skin', tomatoes: 'Tomato, raw', strawberry: 'Strawberries', cheese: 'Cheddar cheese', bread: 'White bread', milk: 'Milk, whole', whey: 'Whey protein powder',
+    apple: 'Apple, with skin', 'orange juice': 'Orange juice, fresh', cheeseburger: 'Cheeseburger, fast food', fries: 'French fries, fast food', pizza: 'Cheese pizza, frozen, cooked', 'soy milk': 'Soy milk, original', 'hot dog': 'Hot dog, beef, no bun', taco: 'Taco, beef, hard shell', coffee: 'Coffee, black', 'mashed potatoes': 'Mashed potatoes, with milk and butter' };
   const t0 = performance.now(), out = {};
   for (const q in want) out[q] = C.search(usda, q, 4).map(f => f.name);
   const ms = performance.now() - t0;

@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jacked character sketches</title>
+<style>body{margin:0;padding:16px;background:#191919;color:#e8e6e0;font:600 16px "Segoe UI",sans-serif}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px;max-width:1100px;margin:auto}
+figure{margin:0;background:#efece4;color:#191919;border-radius:16px;overflow:hidden}svg{display:block;width:100%}figcaption{padding:0 12px 12px}b{color:#d8321f}</style>
+<body><svg width="0" height="0" style="position:absolute"><filter id="w" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter></svg><main></main><script>
+const K='#191919',R='#f0402e',W='#fff',Y='#f4b93a',G='#a9a59b',B='#e2a052';
+const p=(d,f='none',w=5)=>`<path d="${d}" fill="${f}" stroke="${K}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const c=(x,y,r,f=W,ry=r,w=5)=>`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${ry}" fill="${f}" stroke="${K}" stroke-width="${w}"/>`;
+const dot=(x,y,r=4)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${K}"/>`;
+const eyes=(x,y,g=12,r=9,dx=2,dy=1)=>c(x-g,y,r,W,r*1.15,4)+c(x+g,y,r,W,r*1.15,4)+dot(x-g+dx,y+dy,r*.45)+dot(x+g+dx,y+dy,r*.45);
+const mad=(x,y,g=12)=>p(`M${x-g-10} ${y-5}L${x-4} ${y+3}M${x+g+10} ${y-5}L${x+4} ${y+3}`);
+const bar=(y,a=18,b=182)=>p(`M${a} ${y}H${b}`,'none',6)+[a,b-10].map(x=>`<rect x="${x}" y="${y-22}" width="10" height="44" rx="4" fill="${R}" stroke="${K}" stroke-width="4"/>`).join('');
+const arm=(d,f=W,w=9)=>`<path d="${d}" fill="none" stroke="${K}" stroke-width="${w+8}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${f}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const up=(l,r,y,f,by=30)=>arm(`M${l} ${y}Q${l-20} ${y-30} 58 ${by}`,f)+arm(`M${r} ${y}Q${r+20} ${y-30} 142 ${by}`,f)+bar(by);
+const legs=(l,r,y,h=16)=>p(`M${l} ${y}v${h}h-11M${r} ${y}v${h}h11`);
+const burger=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})">${p('M-26 0q0-22 26-22t26 22z',B)}${p('M-28 3q7 8 14 0t14 0 14 0 14 0','none',4)}${p('M-27 10h54','none',8)}${p('M-25 17h50q0 12-12 12h-26q-12 0-12-12z',B)}</g>`;
+const D='#b9774a',H='#3b2418';
+const flex=(x,y,s,m,f)=>`<g transform="translate(${x} ${y}) scale(${m*s} ${s})">${p('M-6-14Q12-42 34-22L38-46h24L62-4Q60 16 38 20 14 26-6 16z',f,5/s)}${p('M34-22q3 6-1 11M14 4q10 5 18-1','none',4/s)}${p('M36-46q-6-20 14-22 20 0 16 18-2 8-14 8-12 0-16-4zM42-58h12','none',5/s).replace('fill="none"',`fill="${f}"`)}</g>`;
+const both=(l,r,y,s,f)=>flex(l,y,s,-1,f)+flex(r,y,s,1,f);
+const pants=(f=K)=>p('M72 140h56l4 32h-26l-6-16-6 16H68z',f)+p('M76 172v8H64M124 172v8h12');
+const torso=f=>p('M48 88q22-14 52-14t52 14q2 34-24 56H72Q46 122 48 88z',f);
+const tank=f=>p('M68 80q4 22 32 22t32-22l8 6q-2 40-12 58H72q-10-18-12-58z',f);
+const S=[
+['Jacked guy',both(56,144,96,.95,B)+pants()+torso(B)+tank(R)+p('M84 76V62h32v14',B)+p('M80 42q0-20 20-20t20 20v14q-4 16-20 16T80 56z',B)+p('M78 44q-4-28 22-28t22 28l-8-10q-16 4-28-2z',H)+eyes(100,48,8,6)+p('M91 61q9 6 18 0','none',4)],
+['Jacked girl',up(56,144,96,D,22).replace(/stroke-width="17"/g,'stroke-width="28"').replace(/stroke-width="9"/g,'stroke-width="19"')+p('M118 50q34-4 32 34-14 0-20-18z',H)+pants('#4c63b8')+torso(D)+tank(Y)+p('M88 78V66h24v12',D)+c(100,54,21,D)+p('M78 54q-2-26 22-26t22 26q-20 0-28-12-4 10-16 12z',H)+eyes(100,57,8,6)+p('M92 68q8 6 16 0','none',4)],
+['Jacked guy, burger',pants('#4c63b8')+torso(D)+tank(W)+p('M80 44q0-24 20-24t20 24v14q-2 18-20 18T80 58z',D)+p('M78 40q2-24 22-24t22 24z',R)+p('M118 40h20')+p('M88 50q5-6 9 0M103 50q5-6 9 0','none',4)+p('M90 62q10 8 20 0')+p('M52 86q-34 10-28 44 6 20 26 14l28-16-8-18-18 8q0-12 8-20z',D)+p('M148 86q34 10 28 44-6 20-26 14l-28-16 8-18 18 8q0-12-8-20z',D)+burger(100,106,.95)+c(74,116,9,D)+c(126,116,9,D)],
+['Jacked grandpa',both(56,144,96,.95,'#efbd93')+pants('#8a7a5c')+torso('#efbd93')+p('M72 80l8 64M128 80l-8 64','none',7)+p('M82 112q-10 8-22-2M118 112q10 8 22-2','none',4)+p('M80 44q0-24 20-24t20 24v14q-4 16-20 16T80 58z','#efbd93')+p('M80 56q20-8 40 0 4 28-20 38-24-10-20-38z',W)+p('M92 66q8 6 16 0','none',4)+c(90,46,9,W,9,4)+c(110,46,9,W,9,4)+dot(91,47)+dot(109,47)+p('M78 40q-8 4-6 14M122 40q8 4 6 14')],
+['Biceps with a face',legs(66,132,156)+p('M28 152Q20 112 54 98 74 62 110 80l12 14 6-40h40q10 54-6 84-14 22-58 18-44 6-76-4z',B)+p('M110 80q8 10 2 22','none',4)+p('M100 50q-8-30 24-34 44-4 48 18 2 20-10 28-28 6-54-2-8-4-8-10z',B)+p('M108 32q14-4 24 0M106 44q14-4 26 0','none',4)+eyes(84,116,15,11,2,0)+mad(84,101,15)+p('M70 136q14 10 30-2')],
+['Double biceps',legs(88,112,146)+both(72,128,116,1.15,D)+c(100,112,36,D)+eyes(100,106,14,10)+p('M84 124h32q-2 16-16 16t-16-16z',W)+p('M74 92q12-10 20-2M126 92q-12-10-20-2')+p('M66 90q34-24 68 0l2-12q-36-22-72 0z',R)],
+['Torso face',both(50,150,82,1,B)+legs(84,116,166,12)+p('M84 54q16 8 32 0l6 12q30 0 34 22-4 44-30 62H74Q48 132 44 88q4-22 34-22z',B)+p('M100 72v28M58 92q4 22 42 12 38 10 42-12','none',4)+eyes(100,86,21,12,0,2)+mad(100,70,20)+p('M80 116h40l-4 30H84zM100 116v30M81 126h38M83 136h34',W,4)+p('M74 148h52l4 20h-24l-6-8-6 8H70z',R)],
+['Fist guy',p('M80 96l-10 66q30 14 60 0l-10-66z',B)+legs(84,116,166,12)+p('M72 138h57l3 16H69z',R)+p('M56 52q0-18 16-18 4-10 16-8 8-8 18 0 12-4 18 6 18 0 18 20v28q-2 28-42 28T56 82z',B)+p('M72 34v16M90 27v20M108 26v20M126 32v16','none',4)+eyes(98,68,14,10)+p('M84 90q14 8 28 0')+p('M142 62q18-6 20 8 0 14-22 18',B)+arm('M74 128q-30 6-32-22',B,14)+arm('M126 128q30 6 32-18',B,14)]];
+document.querySelector('main').innerHTML=S.map(([n,s],i)=>`<figure><svg viewBox="${[16,17,19,21,22].includes(i+16)?"-26 -36 252 236":"0 0 200 187"}" role="img" aria-label="${n}"><g filter="url(#w)">${s}</g></svg><figcaption><b>${i+16}</b> ${n}</figcaption></figure>`).join('');
+</script></body></html>

@@ -1,4 +1,5 @@
 import * as db from './store.js';
+import { buddy, buddyFace } from './buddy.js';
 
 // Shared interface pieces. Text always goes in as text nodes, never as HTML.
 export const $ = s => document.querySelector(s);
@@ -21,16 +22,23 @@ export const fill = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(k
 export const btn = (label, onclick, cls = '', props) => h('button' + (cls && '.' + cls), { type: 'button', onclick, ...props }, label);
 export const field = (label, props) => h('label', null, label, h('input', { type: 'text', autocomplete: 'off', ...props }));
 export const grams = props => ({ inputmode: 'decimal', ...props });
+// The mascot's drawings are fixed strings from buddy.js, never user text, so parsing them as markup is safe.
+export const mascot = { skin: 'Brown', tiers: { p: 0, c: 0, f: 0 } };
+const drawn = (cls, html) => { const el = h('div.' + cls); el.innerHTML = html; return el; };
+export const guy = (pose, cls = 'guy') => drawn(cls, buddy(pose, mascot));
+export const guyFace = skin => { const el = drawn('face', buddyFace(skin)); el.setAttribute('aria-hidden', 'true'); return el; };
+export const hooks = {};
 let toastTimer;
-export function toast(msg, action, fn) {
+export function toast(msg, action, fn, pose) {
   const t = $('#toast');
-  t.replaceChildren(msg, ...(action ? [btn(action, () => { t.hidePopover(); fn(); })] : []));
+  t.classList.toggle('big', !!pose);
+  t.replaceChildren(...(pose ? [guy(pose)] : []), h('span', null, msg), ...(action ? [btn(action, () => { t.hidePopover(); fn(); })] : []));
   if (t.matches(':popover-open')) t.hidePopover(); // reopening keeps it above any open sheet
   t.showPopover(); clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.matches(':popover-open') && t.hidePopover(), action ? 6000 : 3500);
 }
 export async function save(key, value) {
-  try { await db.put(key, value); return true; }
+  try { await db.put(key, value); if (key !== 'active') hooks.saved?.(); return true; }
   catch (e) { console.error(e); toast('Not saved. Your phone may be out of storage.'); return false; }
 }
 export function sheet(title, body, { ask = false, onclose } = {}) {

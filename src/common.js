@@ -1,6 +1,6 @@
 // Everyday foods with plain names, ranked first in search. Numbers still come from USDA by id.
 export const COMMON = {
-  171477: 'Chicken breast, cooked', 171509: 'Chicken breast, raw', 172388: 'Chicken thigh, cooked', 171117: 'Ground chicken, cooked',
+  171477: 'Chicken breast, cooked', 171077: 'Chicken breast, raw', 172388: 'Chicken thigh, cooked', 171117: 'Ground chicken, cooked',
   171506: 'Ground turkey, cooked', 172941: 'Turkey breast, deli sliced', 171797: 'Ground beef 80/20, cooked', 174031: 'Ground beef 90/10, cooked',
   174752: 'Ground beef 93/7, cooked', 173110: 'Ground beef 93/7, raw', 168635: 'Steak, sirloin, cooked', 168253: 'Pork chop, cooked', 168322: 'Bacon, cooked',
   173864: 'Ham, sliced', 175168: 'Salmon, cooked', 173709: 'Tuna, canned in water', 175180: 'Shrimp, cooked', 171956: 'Cod, cooked', 175177: 'Tilapia, cooked',
@@ -11,7 +11,7 @@ export const COMMON = {
   168878: 'White rice, cooked', 169704: 'Brown rice, cooked', 169737: 'Pasta, cooked', 168917: 'Quinoa, cooked',
   173904: 'Oatmeal, dry oats', 171675: 'Oatmeal, cooked with water', 174924: 'White bread', 172688: 'Whole wheat bread', 174899: 'Bagel, plain',
   175037: 'Flour tortilla', 175036: 'Corn tortilla', 174994: 'English muffin', 175009: 'Pancakes, homemade',
-  170030: 'Baked potato, with skin', 170493: 'Mashed potatoes', 168483: 'Sweet potato, baked',
+  170030: 'Baked potato, with skin', 168555: 'Mashed potatoes, with milk and butter', 170493: 'Mashed potatoes, with milk, no butter', 168483: 'Sweet potato, baked',
   173944: 'Banana', 169097: 'Orange', 167762: 'Strawberries', 171711: 'Blueberries', 174683: 'Grapes', 167765: 'Watermelon',
   169124: 'Pineapple', 169910: 'Mango', 171705: 'Avocado', 168165: 'Raisins', 168191: 'Dates, medjool',
   170379: 'Broccoli, raw', 169967: 'Broccoli, cooked', 168462: 'Spinach, raw', 170393: 'Carrots, raw', 170420: 'Green peas, cooked', 169999: 'Corn, cooked',
@@ -19,5 +19,11 @@ export const COMMON = {
   173735: 'Black beans, cooked', 175194: 'Kidney beans, cooked', 173757: 'Chickpeas, cooked', 172421: 'Lentils, cooked', 174289: 'Hummus',
   174294: 'Peanut butter, smooth', 168588: 'Almond butter', 170567: 'Almonds', 170187: 'Walnuts', 170162: 'Cashews', 173806: 'Peanuts, dry-roasted',
   171413: 'Olive oil', 172336: 'Canola oil', 169640: 'Honey', 169661: 'Maple syrup', 169655: 'Sugar', 169641: 'Jam', 171009: 'Mayonnaise', 168556: 'Ketchup',
-  173592: 'Ranch dressing', 174277: 'Soy sauce', 173180: 'Whey protein powder', 167542: 'Granola bar', 172746: 'Saltine crackers',
+  173592: 'Ranch dressing', 174277: 'Soy sauce', 173180: 'Whey protein powder', 167542: 'Granola bar, crunchy', 172746: 'Saltine crackers',
+  171688: 'Apple, with skin', 169118: 'Pear', 169928: 'Peach', 167755: 'Raspberries', 168153: 'Kiwi', 169098: 'Orange juice, fresh', 169100: 'Orange juice, store-bought',
+  170294: 'Cheeseburger, fast food', 170698: 'French fries, fast food', 170317: 'Cheese pizza, frozen, cooked', 167575: 'Ice cream, vanilla', 169677: 'Potato chips',
+  173418: 'Cream cheese', 174832: 'Almond milk, unsweetened', 173884: 'Cheerios', 169732: 'Egg noodles, cooked', 167561: 'Trail mix', 168411: 'Edamame', 172475: 'Tofu, firm',
+  173871: 'Turkey sausage, cooked', 169986: 'Cauliflower, raw', 169988: 'Celery, raw',
+  172456: 'Soy milk, original', 173862: 'Hot dog, beef, no bun', 170689: 'Taco, beef, hard shell', 170763: 'Taco, beef, soft shell', 171890: 'Coffee, black',
+  169251: 'Mushrooms, raw', 169770: 'Macaroni and cheese, boxed, cooked', 172909: 'Chicken noodle soup, canned, prepared', 170886: 'Yogurt, plain, lowfat', 170888: 'Yogurt, vanilla, lowfat', 172716: 'Chocolate chip cookie',
 };

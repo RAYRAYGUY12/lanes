@@ -182,3 +182,24 @@ export function buckets(days, from, to, size) {
   return out;
 }
 export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
+
+/** Points needed for tiers 1 to 4. */
+export const TIER_AT = [3, 7, 14, 30];
+/**
+ * Mascot progress for each macro. A day counts once you reach 90% of the target, and going over is never punished.
+ * One missed day is free. Each one after that in a row costs 2 points. Today can only help until it is over.
+ */
+export function progress(days, settings, today) {
+  const keys = Object.keys(days).filter(k => k <= today && days[k].entries.length).sort(), out = {};
+  for (const x of MACROS) {
+    let points = 0, missed = 0;
+    for (let k = keys[0]; k && k <= today; k = shiftDay(k, 1)) {
+      const d = days[k], t = d && 'target' in d && k < today ? d.target : targets(settings, d?.type || 'training');
+      if (!t) continue;
+      if (d && d.entries.length && total(d.entries)[x] >= t[x] * .9) { points = Math.min(TIER_AT[3], points + 1); missed = 0; }
+      else if (k < today && ++missed > 1) points = Math.max(0, points - 2);
+    }
+    out[x] = { points, tier: TIER_AT.filter(n => points >= n).length, missed };
+  }
+  return out;
+}

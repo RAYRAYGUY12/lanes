@@ -47,3 +47,12 @@ test('gym: every exercise uses known muscles, names are unique', () => {
   assert.equal(new Set(G.EXERCISES.map(e => e.name)).size, G.EXERCISES.length);
   assert.deepEqual(G.worked(W('a', 1, [60, 5]).items, n => G.EXERCISES.find(e => e.name === n)), { triceps: 1, delts: 1, chest: 2 });
 });
+test('mascot tiers: earned by hitting targets, one free miss, over is fine, macros are separate', () => {
+  const run = (list, today = list.length - 1) => { const days = {}; list.forEach((v, i) => { if (v != null) days[C.shiftDay(T, i - today)] = { type: 'training', target: { p: 100, c: 100, f: 100 }, entries: [{ grams: 100, food: { per100: { k: 0, p: v, c: 200, f: 10 } } }] }; }); return C.progress(days, { ...set, training: { p: 100, c: 100, f: 100 } }, T); };
+  const hit = n => Array(n).fill(95);
+  assert.equal(run(hit(3)).p.tier, 1); assert.equal(run(hit(2)).p.tier, 0); assert.equal(run(hit(60)).p.points, 30); assert.equal(run(hit(30)).p.tier, 4);
+  assert.equal(run(hit(7)).c.tier, 2, 'twice the target still counts'); assert.equal(run(hit(7)).f.tier, 0);
+  assert.equal(run([...hit(7), 50, 95]).p.points, 8, 'one miss is free'); assert.equal(run([...hit(7), 50, null, 50, 95]).p.points, 4, 'then 2 points each, unlogged days too');
+  assert.equal(run([...hit(7), 20]).p.points, 7, 'today is not a miss yet'); assert.equal(run([95, 50, 50, 50, 50, 50]).p.points, 0);
+  assert.equal(C.progress({}, set, T).p.tier, 0);
+});

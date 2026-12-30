@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } f
 rmSync('docs', { recursive: true, force: true }); mkdirSync('docs/fonts', { recursive: true });
 cpSync('static', 'docs', { recursive: true });
 for (const f of ['index.html', 'style.css']) cpSync('src/' + f, 'docs/' + f);
-for (const [pkg, w, name] of [['barlow-condensed', 600, 'condensed'], ['barlow', 400, 'barlow'], ['barlow', 600, 'barlow']])
+for (const [pkg, w, name] of [['barlow-condensed', 600, 'condensed'], ['barlow', 400, 'barlow'], ['barlow', 600, 'barlow'], ['bagel-fat-one', 400, 'bagel'], ['space-mono', 400, 'mono']])
   cpSync(`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`, `docs/fonts/${name}-${w}.woff2`);
 await build({ entryPoints: ['src/app.js'], outdir: 'docs', bundle: true, splitting: true, format: 'esm', minify: true, target: ['safari17.5', 'chrome123'], legalComments: 'none', logLevel: 'warning' });
 writeFileSync('docs/.nojekyll', '');

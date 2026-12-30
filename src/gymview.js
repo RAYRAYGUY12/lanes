@@ -1,6 +1,6 @@
 import * as C from './core.js';
 import * as G from './gym.js';
-import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart } from './ui.js';
+import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart, guy } from './ui.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const STARTERS = [
@@ -74,7 +74,7 @@ export function gymScreen({ S, render }) {
       h('p.note', null, last ? `Last time (${date(last.w)}): ${G.doneSets(last.it).map(setText).join(', ')}${last.it.sets.some(s => s.w) ? ' ' + unit : ''}` : 'First time logging this. Leave weight blank for bodyweight.'),
       h('div.gset.head', null, 'Set', h('span', null, `Weight (${unit})`), h('span', null, 'Reps'), h('span', null, 'Done')),
       it.sets.map((s, i) => {
-        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; tickB.setAttribute('aria-pressed', s.done); await keep(); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
+        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; tickB.setAttribute('aria-pressed', s.done); await keep(); if (s.done) toast(it.sets.every(x => x.done) ? `${it.name}: all sets done.` : `Set ${i + 1} done.`, null, null, 'lift'); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
         const num = (key, val, label, max, conv) => h('input', { type: 'text', inputmode: key === 'w' ? 'decimal' : 'numeric', value: val || '', 'aria-label': `Set ${i + 1} ${label}`, onfocus: e => e.target.select(), onchange: e => {
           const x = e.target.value.trim() ? C.num(e.target.value, max) : 0; if (x == null || (key === 'r' && !Number.isInteger(x))) { e.target.value = val || ''; return toast(key === 'r' ? 'Reps should be a whole number.' : 'Enter a weight.'); }
           s[key] = conv(x); val = x; if (key === 'r' && !x && s.done) { s.done = false; tickB.setAttribute('aria-pressed', 'false'); } keep(); } });
@@ -95,7 +95,7 @@ export function gymScreen({ S, render }) {
   }
   function summary(w, isNew) {
     const recs = G.records(w, S.workouts), min = Math.round((w.end - w.start) / 60000), vol = w.items.reduce((s, i) => s + G.volume(i), 0), LABEL = { weight: 'Heaviest set', volume: 'Most volume', reps: 'Most reps' };
-    const d = sheet(isNew ? 'Workout complete' : w.name, h('div.stack', null, h('p.note', null, [date(w), min > 0 && min < 600 && `${min} min`, vol > 0 && `${lbs(vol)} total volume`].filter(Boolean).join(' · ')), muscleMap(G.worked(w.items, find)),
+    const d = sheet(isNew ? 'Workout complete' : w.name, h('div.stack', null, isNew && guy(recs.length ? 'best' : 'lift', recs.length ? 'guy.block.blue' : 'guy.block'), h('p.note', null, [date(w), min > 0 && min < 600 && `${min} min`, vol > 0 && `${lbs(vol)} total volume`].filter(Boolean).join(' · ')), muscleMap(G.worked(w.items, find)),
       recs.length ? h('div', null, h('h2', { style: 'margin-bottom:.6rem' }, 'New bests'), h('div.recs', { tabindex: 0, role: 'group', 'aria-label': 'New bests' }, recs.map(r => h('div.rec', null, h('small', null, LABEL[r.type]), h('b', null, r.type === 'reps' ? `${r.value} reps` : r.type === 'weight' ? exact(r.value) : lbs(r.value)), r.name)))) : '',
       h('div', null, h('h2', null, 'Exercises'), w.items.map(it => h('button.item', { type: 'button', onclick: () => progress(it.name) }, h('span', null, it.name, h('small', null, G.doneSets(it).map(setText).join(', ') + (G.top(it) ? ' ' + unit : ''))), h('span.mac', null, G.volume(it) ? lbs(G.volume(it)) : '')))),
       btn('Done', () => d.close(), 'main', { style: 'width:100%' }),
@@ -121,7 +121,7 @@ export function gymScreen({ S, render }) {
   const lifts = [...new Set(done.flatMap(w => w.items.map(i => i.name)))];
   return [h('h1.title', null, 'Gym'),
     ...plans.map(p => h('div.plan', null, h('div.row.between', null, h('h2', null, p.name), btn('Edit', () => planSheet(p), 'text', { 'aria-label': `Edit ${p.name}` })), h('p.note', null, [p.days.includes(dow) ? 'Today' : p.days.slice().sort((a, b) => (a || 7) - (b || 7)).map(i => DOW[i]).join(', '), `${p.exercises.length} exercises`].filter(Boolean).join(' · ')), btn(`Start ${p.name}`, () => start(p.name, p.exercises), p.days.includes(dow) ? 'main' : '', { style: 'width:100%;margin-top:.7rem' }))),
-    !plans.length && h('div.stack', { style: 'margin-bottom:.8rem' }, h('p', null, 'Set up a workout for each of your gym days, then start it from here.'), btn('Start with push, pull and legs', async () => { S.routines = STARTERS.map(([name, exercises]) => ({ id: uid(), name, days: [], exercises: [...exercises] })); await save('routines', S.routines); render(); toast('Added. Edit them to fit your gym and pick days.'); }, 'main', { style: 'width:100%' })),
+    !plans.length && h('div.stack', { style: 'margin-bottom:.8rem' }, guy('lift', 'guy.block'), h('p', null, 'Set up a workout for each of your gym days, then start it from here.'), btn('Start with push, pull and legs', async () => { S.routines = STARTERS.map(([name, exercises]) => ({ id: uid(), name, days: [], exercises: [...exercises] })); await save('routines', S.routines); render(); toast('Added. Edit them to fit your gym and pick days.'); }, 'main', { style: 'width:100%' })),
     h('div.row', null, btn('New workout', () => planSheet(), 'grow'), btn('Empty session', () => start('Workout', []), 'grow')),
     lifts.length && h('h2.sec', null, 'Progress by exercise'), lifts.length && h('div', null, lifts.slice(0, 40).map(n => { const l = G.history(S.workouts, n).at(-1).it; return h('button.item', { type: 'button', onclick: () => progress(n) }, h('span', null, n), h('span.mac', null, G.top(l) ? exact(G.top(l)) : `${G.doneSets(l).reduce((a, s) => a + s.r, 0)} reps`)); })),
     done.length && h('h2.sec', null, 'Past sessions'), done.length && h('div', null, done.slice(0, 100).map(w => h('button.item', { type: 'button', onclick: () => summary(w) }, h('span', null, w.name, h('small', null, `${date(w)} · ${w.items.length} ${w.items.length === 1 ? 'exercise' : 'exercises'}`)))))].filter(Boolean);

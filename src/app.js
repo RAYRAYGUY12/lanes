@@ -1,11 +1,13 @@
 import * as C from './core.js';
 import * as db from './store.js';
 import * as G from './gym.js';
-import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart } from './ui.js';
+import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, mascot, hooks } from './ui.js';
+import { BUDDY_CSS, SKINS } from './buddy.js';
+import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
 
 const APP = 'Lanes', MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], NAMES = { p: 'Protein', c: 'Carbs', f: 'Fat' };
-const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, aiKey: '', unit: 'lb', mapView: 'consumed' };
+const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, aiKey: '', unit: 'lb', mapView: 'consumed', skin: 'Brown' };
 const GYM = () => ({ weights: {}, workouts: [], routines: [], exercises: [], active: null });
 const S = { settings: DEFAULTS, days: {}, foods: {}, meals: [], ...GYM() };
 const showCal = () => !S.settings.hideCal;
@@ -27,6 +29,60 @@ async function load() {
   Object.assign(S, { settings: { ...DEFAULTS, ...o.settings }, foods: o.foods || {}, meals: o.meals || [], days: {} });
   for (const [k, d] of Object.entries(GYM())) S[k] = o[k] ?? d;
   for (const k in o) if (k.startsWith('day:')) S.days[k.slice(4)] = o[k];
+  base = { ...Y.freshBase(), ...o.sync }; for (const k in o) if (k.startsWith('base:')) base.docs[k.slice(5)] = o[k];
+}
+// ---------- account ----------
+let base = Y.freshBase(), sync = { state: 'ok', at: 0 }, running = null, again = false, timer;
+/** Never overlaps itself. Anything saved while it runs triggers one more round. */
+function syncNow() {
+  if (!Y.enabled() || !Y.account()) return Promise.resolve();
+  clearTimeout(timer); if (running) { again = true; return running; }
+  return running = (async () => {
+    try { do { again = false; if (await Y.syncOnce(S, base, db.putAll)) redraw(); } while (again); sync = { state: 'ok', at: Date.now() }; }
+    catch (e) { if (e.kind !== 'offline') console.error(e); sync = { ...sync, state: e.kind || 'server' }; if (['signin', 'denied'].includes(sync.state)) redraw(); else if (e.kind !== 'offline') timer = setTimeout(syncNow, 60000); }
+    finally { running = null; showSync(); }
+  })();
+}
+hooks.saved = () => { clearTimeout(timer); timer = setTimeout(syncNow, 2500); showSync(); };
+/** New data from the account must not wipe out something being typed. */
+const redraw = () => { if (!$('dialog') && !document.activeElement?.matches('input,select')) render(); };
+const waiting = () => { const n = Y.pending(S, base); return `${n} ${n === 1 ? 'change is' : 'changes are'} waiting`; };
+const SYNC = {
+  ok: () => Y.pending(S, base) ? 'Saving…' : sync.at ? `Everything is saved. Last checked ${new Date(sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Checking…',
+  offline: () => `You’re offline. ${waiting()} and will save when you’re back online.`, server: () => `Google’s database didn’t answer. ${waiting()}. It keeps trying.`, conflict: () => `Still saving. ${waiting()}.`,
+  signin: () => `Sign in again to keep saving. ${waiting()} on this phone.`, denied: () => 'This Google account isn’t on the app’s list yet, so nothing is being saved to it. Your log is still on this phone.',
+};
+const showSync = () => { const el = $('#sync'); if (el) el.textContent = SYNC[sync.state](); };
+/** Runs once at the start, in case this is the way back from Google's sign-in page. */
+async function arrive() {
+  const got = await Y.finishSignIn(); if (!got) return;
+  const { account: a, then } = got, before = (await db.all()).sync?.uid;
+  if (before && before !== a.uid) {
+    if (!await confirmBox('Switch accounts?', `This phone has a log from a different account. Switching replaces it with the one saved for ${a.email}. Anything the old account hasn’t saved yet is lost.`, 'Switch')) return;
+    clearTimeout(timer); await running; await db.replaceAll({ settings: { ...DEFAULTS, aiKey: S.settings.aiKey } }); await load();
+  }
+  Y.useAccount(a); tab = 'more'; sync = { state: 'ok', at: 0 }; render();
+  if (then === 'delete') return removeAccount();
+  await syncNow(); render(); if (sync.state === 'ok') toast('Signed in. Your log is saved to your account.', null, null, 'best');
+}
+const signIn = then => Y.startSignIn(then).catch(e => { console.error(e); toast('Sign-in didn’t open. Try again.'); });
+async function signOut() {
+  await syncNow(); const n = Y.pending(S, base);
+  if (!await confirmBox('Sign out?', (n ? `${waiting()} and won’t reach your account until you sign in again. ` : '') + 'Your log stays on this phone.', 'Sign out')) return;
+  Y.useAccount(null); render();
+}
+async function removeAccount() {
+  if (!await confirmBox('Delete your account and its data?', 'Everything saved to your account is erased for good. The log on this phone stays.', 'Delete account')) return;
+  if (!Y.recentSignIn()) return signIn('delete');
+  try { clearTimeout(timer); await running; await Y.deleteAccount(); const o = await db.all(), gone = { sync: undefined }; for (const k in o) if (k.startsWith('base:')) gone[k] = undefined; await db.putAll(gone); base = Y.freshBase(); render(); toast('Account and saved data deleted.'); }
+  catch (e) { console.error(e); toast(e.kind === 'offline' ? 'You’re offline, so the account wasn’t deleted. Try again later.' : 'The account wasn’t fully deleted. Sign in and try again.'); }
+}
+function accountSection() {
+  if (!Y.enabled()) return null;
+  const a = Y.account();
+  return h('section.set.stack', { id: 'account' }, h('h2', null, 'Account'), a ? [h('p', null, a.email), h('p.note', { id: 'sync', role: 'status' }, SYNC[sync.state]()),
+    sync.state === 'signin' && btn('Sign in again', () => signIn(), 'main', { style: 'width:100%' }), h('div.row', null, btn('Sync now', async () => { sync = { ...sync, state: 'ok' }; await syncNow(); }, 'grow'), btn('Sign out', signOut, 'grow')), btn('Delete account and data', removeAccount, 'text')]
+    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and guy to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' }), h('p.note', null, 'Your photo logging key is never uploaded.')]);
 }
 async function foods() {
   if (!usda) {
@@ -64,6 +120,7 @@ function lane(x, eaten, goal) {
 // ---------- screens ----------
 const go = (t, k = null) => { tab = t; view = k; render(); scrollTo(0, 0); };
 function render() {
+  mascot.skin = S.settings.skin; power = C.progress(S.days, S.settings, C.dayKey()); for (const x of C.MACROS) mascot.tiers[x] = power[x].tier;
   const link = (k, t) => h('button', { type: 'button', onclick: () => go(k), 'aria-current': tab === k ? 'page' : null }, icon(k), t);
   $('#nav').replaceChildren(link('dash', 'Dashboard'), link('log', 'Food log'), h('button.plus', { type: 'button', onclick: () => addSheet(), 'aria-label': 'Add food' }, icon('plus')), link('gym', 'Gym'), link('more', 'Settings'));
   $('#view').replaceChildren(...{ dash: dashboard, log: today, gym: () => gymScreen({ S, render }), more: settings }[tab]());
@@ -84,10 +141,28 @@ function weekGrid() {
     h('div.nums', null, rowsShown().map(x => { const g = cur.g?.[x], t = cur.t[x], rem = g - t; return h('div', null, h('b', null, `${r0(left && g != null ? Math.abs(rem) : t)} ${LET[x]}`), h('small', null, g == null ? 'today' : left ? (Math.round(rem) < 0 ? 'over' : 'left') : `of ${r0(g)}`)); }), h('span.dow'))),
     h('div.pill', null, seg([['consumed', 'Eaten'], ['remaining', 'Left']], S.settings.mapView, async mapView => { S.settings = { ...S.settings, mapView }; await save('settings', S.settings); render(); }, 'Show')));
 }
-const card = (title, sub, body, onclick) => h('button.card', { type: 'button', onclick }, h('span.ct', null, title), h('small', null, sub), body);
+const card = (title, sub, body, onclick, cls = '') => h('button.card' + cls, { type: 'button', onclick }, h('span.ct', null, title), h('small', null, sub), body);
 function habit(cls, hit) {
   const now = C.dayKey(), ks = Array.from({ length: 30 }, (_, i) => C.shiftDay(now, i - 29)), n = ks.slice(-7).filter(hit).length;
   return [h('span.dots.' + cls, { 'aria-hidden': 'true' }, ks.map(k => h(hit(k) ? 'i.on' : 'i'))), h('span.cf', null, h('b', null, String(n)), n === 1 ? ' day this week' : ' days in the last 7')];
+}
+let greeted = false, power;
+const DOES = { p: 'Bigger biceps', c: 'Fists on fire', f: 'Glow' };
+const tierRow = () => h('div.tiers', null, C.MACROS.map(x => {
+  const { points, tier } = power[x], next = C.TIER_AT[tier], left = next - points;
+  return h('button.tier.' + x.toUpperCase(), { type: 'button', onclick: tierSheet, 'aria-label': `${NAMES[x]}, tier ${tier} of 4. How tiers work` }, h('small', null, NAMES[x]), h('b', null, tier ? `Tier ${tier}` : 'No tier'),
+    h('span.pips', { 'aria-hidden': 'true' }, C.TIER_AT.map((_, i) => h(i < tier ? 'i.on' : 'i'))), h('small', null, next ? `${left} ${left === 1 ? 'day' : 'days'} to go` : 'Maxed out'));
+}));
+function tierSheet() {
+  sheet('Power-ups', h('div.stack', null, guy('flex', 'guy.block.night'), C.MACROS.map(x => h('div.item', null, h('span', null, NAMES[x], h('small', null, DOES[x])), h('span.mac', null, `${power[x].points} / ${C.TIER_AT[3]}`))),
+    h('p', null, 'Hit a macro and it earns a point that day. Getting 90% of the way counts, and going over never costs you.'), h('p', null, `Tiers unlock at ${C.TIER_AT.slice(0, 3).join(', ')} and ${C.TIER_AT[3]} points. Max out all three and he gets a crown.`),
+    h('p.note', null, 'The first missed day is free. After that, each missed day in a row costs 2 points. Days you don’t log count as missed.')));
+}
+function hero(n, type) {
+  const hr = new Date().getHours(), first = !greeted; greeted = true;
+  const [pose, line] = first ? ['hello', hr < 5 ? 'Up late?' : hr < 12 ? 'Good morning.' : hr < 18 ? 'Good afternoon.' : 'Good evening.']
+    : type === 'rest' ? ['rest', 'Rest day. Enjoy it.'] : ['flex', n ? `${n} ${n === 1 ? 'food' : 'foods'} logged today.` : 'Ready when you are.'];
+  return h('header.hero.' + pose + (pose === 'flex' && (mascot.tiers.c || mascot.tiers.f) ? '.night' : ''), null, h('div', null, h('h1.logo', null, APP), h('p.mono', null, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })), h('p.line', null, line)), guy(pose));
 }
 function dashboard() {
   const now = C.dayKey(), t = C.total(day(now).entries), goal = targetFor(now), wk = C.buckets(S.days, C.shiftDay(now, -6), now, 1), any = Object.values(S.days).some(d => d.entries.length);
@@ -97,13 +172,15 @@ function dashboard() {
   const fuel = C.fuelCheck(S.days, S.weights, S.settings, now), max = Math.max(1, ...wk.map(b => b.p + b.c + b.f));
   const trained = new Set(S.workouts.map(w => w.day));
   return [
-    h('p.date', null, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h1.title', null, 'Dashboard'),
+    hero(day(now).entries.length, day(now).type),
+    goal && tierRow(),
     h('div.panel', null, pages, dots),
+    Y.account() && sync.state === 'signin' && h('p.warn', null, 'Your log has stopped saving to your account. ', btn('Sign in again', () => signIn(), 'text')),
     !goal && h('p.warn', null, 'Set your protein, carb and fat targets to see what’s left each day. ', btn('Set targets', () => go('more'), 'text')),
     h('h2.sec', null, 'Insights'),
     h('div.cards', null,
       card('Nutrition', 'Last 7 days', h('span.mini', { 'aria-hidden': 'true' }, wk.map(b => h('span', null, ['f', 'c', 'p'].map(x => h('i.' + x.toUpperCase(), { style: `height:${b[x] / max * 100}%` }))))), nutritionSheet),
-      card('Fuel check', fuel.status === 'learning' ? 'Learning' : 'Last 4 weeks', h('span.verdict', null, FUEL[fuel.status].short(fuel)), fuelSheet)),
+      card('Fuel check', fuel.status === 'learning' ? 'Learning' : 'Last 4 weeks', h('span.verdict', null, FUEL[fuel.status].short(fuel)), fuelSheet, '.blue')),
     h('h2.sec', null, 'Habits'),
     h('div.cards', null, card('Food logging', 'Last 30 days', habit('fd', k => day(k).entries.length > 0), () => go('log')), card('Gym', 'Last 30 days', habit('gy', k => trained.has(k)), () => go('gym'))),
     h('div.dock', null, h('button.searchbar', { type: 'button', onclick: () => addSheet() }, 'Search for a food'), h('button', { type: 'button', 'aria-label': 'Scan barcode', onclick: () => scanSheet(C.dayKey()) }, icon('scan'))),
@@ -185,7 +262,7 @@ function today() {
   }
   if (!d.entries.length) {
     const prev = Object.keys(S.days).filter(x => x < k && S.days[x].entries.length).sort().at(-1);
-    out.push(h('div.stack', null, h('p', null, 'Nothing logged for this day.'), prev && btn(`Copy everything from ${dayName(prev)}`, async () => { await addEntries(k, S.days[prev].entries); render(); toast('Copied. Remove anything you didn’t eat.'); })));
+    out.push(h('div.stack', null, guy(d.type === 'rest' ? 'rest' : 'hello', d.type === 'rest' ? 'guy.block.lilac' : 'guy.block.green'), h('p', null, 'Nothing logged for this day.'), prev && btn(`Copy everything from ${dayName(prev)}`, async () => { await addEntries(k, S.days[prev].entries); render(); toast('Copied. Remove anything you didn’t eat.'); })));
   }
   return out;
 }
@@ -224,7 +301,7 @@ async function addSheet(pick) {
 function mealSheet(m, k) {
   let meal = guessMeal(); const pickMeal = h('select', { onchange: e => { meal = e.target.value; } }, MEALS.map(x => h('option', { selected: x === meal }, x)));
   const d = sheet(m.name, h('div.stack', null, result(C.total(m.items)), h('div', null, m.items.map(e => h('div.item', null, h('span', null, e.food.name, h('small', null, amount(e))), mac(C.scale(e.food.per100, e.grams))))),
-    h('label', null, 'Add to', pickMeal), btn('Add meal', async () => { if (await addEntries(k, m.items.map(e => ({ ...e, meal })))) { closeAll(); tab = 'log'; render(); toast('Meal added.'); } }, 'main', { style: 'width:100%' }),
+    h('label', null, 'Add to', pickMeal), btn('Add meal', async () => { if (await addEntries(k, m.items.map(e => ({ ...e, meal })))) { closeAll(); tab = 'log'; render(); toast('Meal added.', null, null, 'eat'); } }, 'main', { style: 'width:100%' }),
     btn('Delete saved meal', async () => { if (await confirmBox('Delete saved meal?', `“${m.name}” will be removed. Days you already logged stay the same.`, 'Delete meal')) { S.meals = S.meals.filter(x => x !== m); await save('meals', S.meals); closeAll(); addSheet(); } }, 'text')));
 }
 const result = m => h('div.result', { 'aria-live': 'polite' }, C.MACROS.map(x => h('div.' + x.toUpperCase(), null, h('b', null, r1(m[x]) + ' g'), h('span', null, NAMES[x]))), showCal() && h('div.K', null, h('b', null, r0(m.k)), h('span', null, 'Calories')));
@@ -247,7 +324,7 @@ function foodSheet(f, { entry, k, like } = {}) {
     const rec = { food: slim(f), grams: g, qty: C.num(qty.value), portion: pi ? opts[pi][0] : null, meal: meal.value };
     const dd = day(k);
     const saved = entry ? await saveDay(k, { ...dd, entries: dd.entries.map(x => x.id === entry.id ? { ...rec, id: x.id } : x) }) : await addEntries(k, [rec]);
-    if (saved) { closeAll(); tab = 'log'; render(); toast(entry ? 'Changes saved.' : `${f.name} added.`); }
+    if (saved) { closeAll(); tab = 'log'; render(); entry ? toast('Changes saved.') : toast(`${f.name} added.`, null, null, 'eat'); }
   }, 'main', { style: 'width:100%' });
   const upd = () => { const g = now(); go.disabled = !ok(g); out.replaceChildren(result(C.scale(f.per100, ok(g) ? g : 0))); };
   const change = nf => { d.close(); foodSheet(nf, { entry, k, like }); };
@@ -351,7 +428,7 @@ function photoSheet(k) {
     const box = h('div'), sum = h('div'), meal = h('select', null, MEALS.map(m => h('option', { selected: m === guessMeal() }, m)));
     const good = () => [...rows, ...extra].filter(r => r.food && C.num(r.g) > 0).map(r => ({ food: slim(r.food), grams: C.num(r.g), qty: C.num(r.g), portion: null }));
     const bad = () => rows.some(r => !r.food || !(C.num(r.g) > 0)) || extra.some(r => r.g.trim() && C.num(r.g) == null);
-    const add = btn('Add to log', async () => { const es = good().map(e => ({ ...e, meal: meal.value })); if (await addEntries(k, es)) { closeAll(); tab = 'log'; render(); toast(`${es.length} foods added.`); } }, 'main', { style: 'width:100%' });
+    const add = btn('Add to log', async () => { const es = good().map(e => ({ ...e, meal: meal.value })); if (await addEntries(k, es)) { closeAll(); tab = 'log'; render(); toast(`${es.length} ${es.length === 1 ? 'food' : 'foods'} added.`, null, null, 'eat'); } }, 'main', { style: 'width:100%' });
     const upd = () => { sum.replaceChildren(result(C.total(good()))); add.disabled = bad() || !good().length; };
     const line = r => h('div', { style: 'padding:.7rem 0;border-bottom:1px solid var(--line)' },
       h('div.row', null, h('div.grow', null, h('b', null, r.label), r.unsure && h('small.note', null, ' · rough guess')), h('div', { style: 'width:5.5rem' }, h('input', grams({ type: 'text', value: r.g, placeholder: r.extra ? 'None' : '', 'aria-label': `Grams of ${r.label}`, oninput: e => { r.g = e.target.value; upd(); } }))), 'g'),
@@ -379,15 +456,17 @@ function settings() {
   const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: restore });
   const key = field('Anthropic API key', { type: 'password', value: s.aiKey, onchange: async e => { await set({ aiKey: e.target.value.trim() }); toast(S.settings.aiKey ? 'Key saved on this phone.' : 'Key removed.'); } });
   const out = [h('h1', { style: 'margin-bottom:1rem' }, 'Settings'),
+    accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
+    h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, Object.keys(SKINS).map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
     h('section.set.stack', null, h('h2', null, 'Mode'), seg([['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { await set({ mode }); render(); }, 'Mode'),
       s.mode === 'bulk' && h('div.stack', null, h('p.note', null, 'Added on top of your daily targets:'), trio('bulkAdd', 500))),
     h('section.set.stack', null, h('h2', null, 'Daily targets'), h('p.note', null, 'A coach, sports dietitian or doctor can give you good starting numbers.'), h('h2', null, 'Training day'), trio('training', 2000), h('h2', null, 'Rest day'), h('p.note', null, 'Leave blank to use your training day numbers.'), trio('rest', 2000), sums, low),
     h('section.set.stack', null, h('h2', null, 'Weight units'), seg([['lb', 'Pounds'], ['kg', 'Kilograms']], s.unit, async unit => { await set({ unit }); render(); }, 'Weight units')),
     h('section.set.stack', { id: 'ai' }, h('h2', null, 'Photo logging'), h('p.note', null, 'The key stays on this phone and is left out of backups. The account holder has to be an adult, and should set a spending limit.'), key),
-    h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, 'Your log lives only on this phone. Save a backup now and then, especially before switching phones.'), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
+    h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, Y.account() ? 'Your log is also saved to your account. A backup is an extra copy you keep yourself.' : 'Your log lives only on this phone. Save a backup now and then, especially before switching phones.'), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
     h('section.set', null, h('p.note', null, 'Food data: USDA FoodData Central (SR Legacy). Packaged foods: ', h('a', { href: 'https://openfoodfacts.org', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Open Food Facts'), ', available under the Open Database License.'))];
-  check(); return out;
+  check(); return out.filter(Boolean);
 }
 async function backup() {
   const { aiKey, ...st } = S.settings;
@@ -408,20 +487,22 @@ async function restore(ev) {
   try {
     let b; try { b = JSON.parse(await f.text()); } catch { throw new Error('That file isn’t a Lanes backup.'); }
     C.checkBackup(b); checkGym(b); const n = Object.keys(b.days).length;
-    if (!await confirmBox('Restore this backup?', `It has ${n} logged ${n === 1 ? 'day' : 'days'} and replaces everything on this phone now.`, 'Restore backup')) return;
+    if (!await confirmBox('Restore this backup?', `It has ${n} logged ${n === 1 ? 'day' : 'days'} and replaces everything on this phone${Y.account() ? ' and in your account' : ''} now.`, 'Restore backup')) return;
     const o = { settings: { ...DEFAULTS, ...b.settings, aiKey: S.settings.aiKey }, foods: b.foods, meals: b.meals, weights: b.weights || {}, workouts: b.workouts || [], routines: b.routines || [], exercises: b.exercises || [], active: S.active };
     for (const k in b.days) o['day:' + k] = b.days[k];
-    await db.replaceAll(o); await load(); render(); toast('Backup restored.');
+    clearTimeout(timer); await running; const old = await db.all(); for (const k in old) if (k === 'sync' || k.startsWith('base:')) o[k] = old[k]; // so the account learns what the restore changed
+    await db.replaceAll(o); await load(); render(); toast('Backup restored.'); hooks.saved();
   } catch (e) { toast(e.message); }
 }
 
 // ---------- start ----------
-document.title = APP;
+document.title = APP; document.head.append(h('style', null, BUDDY_CSS));
 try {
   await load(); render();
   navigator.storage?.persist?.();
   foods().catch(() => {});
+  if (Y.enabled()) { arrive().catch(e => toast(e.message)).then(syncNow); addEventListener('online', syncNow); }
   // Coming back to the app: pick up a new day, and anything logged in another window.
-  document.addEventListener('visibilitychange', async () => { if (!document.hidden && !$('dialog')) { await load(); if (tab !== 'more') render(); } });
+  document.addEventListener('visibilitychange', async () => { if (document.hidden) return syncNow(); if (!$('dialog') && !running) { await (running = load().finally(() => { running = null; })); if (tab !== 'more') render(); } syncNow(); });
 } catch (e) { console.error(e); $('#view').replaceChildren(h('p.warn', null, 'Your log couldn’t be opened. Private browsing can block storage, so try a normal window.')); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
