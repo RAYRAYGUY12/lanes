@@ -1,0 +1,23 @@
+// Everyday foods with plain names, ranked first in search. Numbers still come from USDA by id.
+export const COMMON = {
+  171477: 'Chicken breast, cooked', 171509: 'Chicken breast, raw', 172388: 'Chicken thigh, cooked', 171117: 'Ground chicken, cooked',
+  171506: 'Ground turkey, cooked', 172941: 'Turkey breast, deli sliced', 171797: 'Ground beef 80/20, cooked', 174031: 'Ground beef 90/10, cooked',
+  174752: 'Ground beef 93/7, cooked', 173110: 'Ground beef 93/7, raw', 168635: 'Steak, sirloin, cooked', 168253: 'Pork chop, cooked', 168322: 'Bacon, cooked',
+  173864: 'Ham, sliced', 175168: 'Salmon, cooked', 173709: 'Tuna, canned in water', 175180: 'Shrimp, cooked', 171956: 'Cod, cooked', 175177: 'Tilapia, cooked',
+  171287: 'Egg, whole, raw', 173424: 'Egg, whole, hard-boiled', 172187: 'Eggs, scrambled', 172183: 'Egg whites, raw',
+  171265: 'Milk, whole', 171267: 'Milk, 2%', 171269: 'Milk, skim', 170881: 'Chocolate milk, lowfat',
+  171312: 'Greek yogurt, plain, nonfat', 170903: 'Greek yogurt, plain, lowfat', 171304: 'Greek yogurt, plain, whole milk', 172182: 'Cottage cheese, 2%',
+  170899: 'Cheddar cheese', 170847: 'Mozzarella cheese, part skim', 171247: 'Parmesan cheese, grated', 173410: 'Butter',
+  168878: 'White rice, cooked', 169704: 'Brown rice, cooked', 169737: 'Pasta, cooked', 168917: 'Quinoa, cooked',
+  173904: 'Oatmeal, dry oats', 171675: 'Oatmeal, cooked with water', 174924: 'White bread', 172688: 'Whole wheat bread', 174899: 'Bagel, plain',
+  175037: 'Flour tortilla', 175036: 'Corn tortilla', 174994: 'English muffin', 175009: 'Pancakes, homemade',
+  170030: 'Baked potato, with skin', 170493: 'Mashed potatoes', 168483: 'Sweet potato, baked',
+  173944: 'Banana', 169097: 'Orange', 167762: 'Strawberries', 171711: 'Blueberries', 174683: 'Grapes', 167765: 'Watermelon',
+  169124: 'Pineapple', 169910: 'Mango', 171705: 'Avocado', 168165: 'Raisins', 168191: 'Dates, medjool',
+  170379: 'Broccoli, raw', 169967: 'Broccoli, cooked', 168462: 'Spinach, raw', 170393: 'Carrots, raw', 170420: 'Green peas, cooked', 169999: 'Corn, cooked',
+  169141: 'Green beans, cooked', 168390: 'Asparagus, cooked', 169247: 'Romaine lettuce', 170457: 'Tomato, raw', 168409: 'Cucumber', 170000: 'Onion, raw', 170108: 'Red bell pepper, raw',
+  173735: 'Black beans, cooked', 175194: 'Kidney beans, cooked', 173757: 'Chickpeas, cooked', 172421: 'Lentils, cooked', 174289: 'Hummus',
+  174294: 'Peanut butter, smooth', 168588: 'Almond butter', 170567: 'Almonds', 170187: 'Walnuts', 170162: 'Cashews', 173806: 'Peanuts, dry-roasted',
+  171413: 'Olive oil', 172336: 'Canola oil', 169640: 'Honey', 169661: 'Maple syrup', 169655: 'Sugar', 169641: 'Jam', 171009: 'Mayonnaise', 168556: 'Ketchup',
+  173592: 'Ranch dressing', 174277: 'Soy sauce', 173180: 'Whey protein powder', 167542: 'Granola bar', 172746: 'Saltine crackers',
+};

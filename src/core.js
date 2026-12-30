@@ -1,0 +1,133 @@
+// Pure tracking logic. No DOM, no storage: everything here is covered by tests/core.test.mjs.
+import { COMMON } from './common.js';
+
+export const MACROS = ['p', 'c', 'f'];
+export const ZERO = () => ({ k: 0, p: 0, c: 0, f: 0 });
+
+/** Local calendar day, not UTC, so a late dinner stays on the right date. */
+export function dayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function shiftDay(key, n) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKey(new Date(y, m - 1, d + n, 12));
+}
+
+/** "1.5" and "1,5" both work. Returns null for anything that isn't a sane number. */
+export function num(v, max = 10000) {
+  const s = String(v ?? '').trim().replace(',', '.');
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return n <= max ? n : null;
+}
+
+/** Unrounded. Rounding happens only on display. */
+export function scale(per100, grams) {
+  const o = ZERO();
+  for (const x in o) o[x] = (per100[x] || 0) * grams / 100;
+  return o;
+}
+export function total(entries) {
+  return entries.reduce((t, e) => {
+    const m = scale(e.food.per100, e.grams);
+    for (const x in t) t[x] += m[x];
+    return t;
+  }, ZERO());
+}
+
+export const kcalFromMacros = m => 4 * m.p + 4 * m.c + 9 * m.f + 7 * (m.a || 0);
+
+/** True when a food's numbers contradict each other (typo, per-serving values entered as per-100 g...). */
+export function looksWrong(m) {
+  if (m.p + m.c + m.f > 105) return true;
+  // Fiber, sugar alcohols and label rounding move real foods off 4/4/9, so the tolerance is wide.
+  const est = kcalFromMacros(m), diff = Math.abs(est - m.k);
+  return diff > 40 && diff > 0.25 * Math.max(est, m.k);
+}
+
+/** Targets for a day, or null when none are set. A blank rest day uses the training numbers. */
+export function targets(s, type) {
+  const ok = t => t && MACROS.every(x => t[x] != null);
+  const base = type === 'rest' && ok(s.rest) ? s.rest : s.training;
+  if (!ok(base)) return null;
+  const add = s.mode === 'bulk' ? s.bulkAdd : {};
+  return Object.fromEntries(MACROS.map(x => [x, base[x] + (add[x] || 0)]));
+}
+/** Low enough that a training teenager or adult should have a professional confirm it. */
+export const targetIsLow = t => kcalFromMacros(t) < 2000;
+
+const words = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .split(/[^a-z0-9%]+/).filter(Boolean).map(w => (w.length > 3 && !w.endsWith('ss') ? w.replace(/ies$/, 'y').replace(/(?<=o|ch|sh)es$|s$/, '') : w));
+
+/** items: [{name, boost?}]. Adds a cached word list, so searching ~8,000 foods stays instant. */
+export function search(items, query, limit = 40) {
+  const q = words(query);
+  if (!q.length) return [];
+  const hits = [];
+  for (const it of items) {
+    const w = it._w ??= words(it.name);
+    let score = it.boost || 0, ok = true;
+    for (const t of q) {
+      let i = w.indexOf(t);
+      if (i >= 0) score += 10;
+      else if ((i = w.findIndex(x => x.startsWith(t))) >= 0) score += 5;
+      else { ok = false; break; }
+      if (i === 0) score += 12; else score -= Math.min(i, 8) * 0.5;
+    }
+    if (!ok) continue;
+    score -= w.length * 0.6;
+    const n = it.name;
+    if (/\b[A-Z]{4,}/.test(n)) score -= 9;                                   // brand names, unless typed
+    if (/\b(raw|cooked|roasted|grilled|boiled|plain)\b/i.test(n)) score += 3; // everyday forms
+    if (/infant|babyfood|dehydrated|dried|powder|canned|frozen|imitation|flour|industrial|skin only|giblets/i.test(n)) score -= 7;
+    hits.push([score, it]);
+  }
+  return hits.sort((a, b) => b[0] - a[0]).slice(0, limit).map(h => h[1]);
+}
+
+export const usdaFood = r => ({
+  id: 'usda:' + r[0], src: 'usda', name: COMMON[r[0]] || r[1], ...(COMMON[r[0]] && { full: r[1], boost: 25 }),
+  per100: { k: r[2], p: r[3], c: r[4], f: r[5], a: r[6] }, portions: r[7],
+});
+
+/** Open Food Facts product -> food. Unknown nutrients stay null: a gap must never be logged as 0 g. */
+export function offFood(code, product) {
+  const n = product.nutriments || {};
+  const g = x => (n[x] === '' || n[x] == null || !Number.isFinite(+n[x]) || +n[x] < 0 ? null : +n[x]);
+  const per100 = { p: g('proteins_100g'), c: g('carbohydrates_100g'), f: g('fat_100g'), a: 0 };
+  const kj = g('energy_100g');
+  per100.k = g('energy-kcal_100g') ?? (kj == null ? null : kj / 4.184);
+  if (per100.k == null && MACROS.every(x => per100[x] != null)) per100.k = kcalFromMacros(per100);
+  const sg = Number(product.serving_quantity);
+  return {
+    id: 'off:' + code, src: 'off', code,
+    name: [product.product_name, (product.brands || '').split(',')[0].trim()].filter(Boolean).join(', ') || 'Unnamed product',
+    per100, portions: sg > 0 ? [[`1 serving (${product.serving_size || sg + ' g'})`, sg]] : [],
+  };
+}
+
+/** Checks the GS1 check digit so a misread barcode can't pull up a different product. */
+export function validBarcode(code) {
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+  const d = [...code].map(Number), check = d.pop();
+  const sum = d.reverse().reduce((s, x, i) => s + x * (i % 2 ? 1 : 3), 0);
+  return (10 - sum % 10) % 10 === check;
+}
+
+/** Throws if a backup is damaged, so a bad file can never replace good data. */
+export function checkBackup(b) {
+  const fail = why => { throw new Error('That backup file is not usable: ' + why); };
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  const n = x => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  const entry = e => obj(e) && n(e.grams) && food(e.food);
+  const food = f => obj(f) && typeof f.name === 'string' && typeof f.id === 'string' && obj(f.per100)
+    && ['k', 'p', 'c', 'f'].every(x => n(f.per100[x]))
+    && Array.isArray(f.portions) && f.portions.every(p => Array.isArray(p) && typeof p[0] === 'string' && n(p[1]));
+  if (!obj(b) || b.app !== 'lanes' || b.version !== 1) fail('it was not made by this app.');
+  if (!obj(b.settings) || !obj(b.days) || !obj(b.foods) || !Array.isArray(b.meals)) fail('parts are missing.');
+  for (const [k, d] of Object.entries(b.days))
+    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !obj(d) || !Array.isArray(d.entries) || !d.entries.every(entry)) fail(`the day ${k} is damaged.`);
+  if (!Object.values(b.foods).every(food)) fail('a saved food is damaged.');
+  if (!b.meals.every(m => obj(m) && typeof m.name === 'string' && Array.isArray(m.items) && m.items.every(entry))) fail('a saved meal is damaged.');
+  return b;
+}
