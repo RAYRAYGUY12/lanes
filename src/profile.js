@@ -8,8 +8,8 @@ const dot = r => h('i.rk' + (r == null ? '' : '.rk' + r), { 'aria-hidden': 'true
 /** The profile on the Profile tab. save(profile, kg) stores it, and kg is only given when there was no weigh-in yet. */
 export function profileSection({ S, save }) {
   const p = S.settings.profile || {}, unit = S.settings.unit, lb = unit === 'lb', last = Object.keys(S.weights).sort().at(-1), bw = S.weights[last];
-  const find = n => [...S.exercises, ...G.EXERCISES].find(e => e.name === n), up = kg => `${Math.ceil((lb ? kg / G.LB : kg) - .01)} ${unit}`;
-  const goalText = (name, max) => { const g = R.goal(name, max, bw); return g.w ? `${g.r} reps ${R.usesBody(name) ? 'with ' + up(g.w) + ' added' : 'at ' + up(g.w)}` : `${g.r} ${g.r === 1 ? 'rep' : 'reps'} at body weight`; };
+  const find = n => G.EXERCISES.find(e => e.name === n), up = kg => `${Math.ceil((lb ? kg / G.LB : kg) - .01)} ${unit}`;
+  const goalText = ({ like, next }) => { const g = R.goal(like, next, bw); return g.w ? `${g.r} reps ${R.usesBody(like) ? 'with ' + up(g.w) + ' added' : 'at ' + up(g.w)}` : `${g.r} ${g.r === 1 ? 'rep' : 'reps'} at body weight`; };
 
   function edit() {
     const name = h('input', { type: 'text', value: p.name || '', maxlength: 30, autocomplete: 'given-name' });
@@ -28,16 +28,16 @@ export function profileSection({ S, save }) {
   const head = h('div.row.phead', null, h('h2', null, p.name || 'Muscle ranks'), R.okAge(p.age) && btn('Edit profile', edit));
   if (!R.okAge(p.age)) return h('section.set.stack', { id: 'profile' }, head, h('p.note', null, 'Add your age to see how strong each muscle is for how old you are.'), btn('Set up profile', edit, 'main'));
 
-  const ranks = R.rankMuscles(S.workouts, find, p, bw), of = m => ranks[m]?.[0]?.rank;
+  const { ranks, skipped } = R.rankMuscles(S.workouts, find, p, bw), of = m => ranks[m]?.[0]?.rank;
   function muscle(m) {
     const list = ranks[m] || [], b = list[0], use = G.EXERCISES.filter(e => R.counts(e.name) && e.main.includes(m)).map(e => e.name);
     sheet(G.MUSCLES[m], h('div.stack', null, b ? [h('p.rankname', null, dot(b.rank), R.RANKS[b.rank]),
-      h('p', null, b.rank < 4 ? [h('b', null, `Next is ${R.RANKS[b.rank + 1]}: `), `${b.name}, ${goalText(b.name, b.next)}.`] : 'That’s the top rank.'),
-      h('div', null, list.map(x => h('div.item', null, h('span', null, x.name, !R.measured(x.name) && h('small', null, 'Estimate')), h('span.rkl', null, dot(x.rank), R.RANKS[x.rank])))),
-      list.some(x => !R.measured(x.name)) && h('p.note', null, 'Meets only have bench, squat and deadlift. Estimates are worked out from those, so treat them as a rough guide.')]
-    : h('p', null, use.length ? `No rank yet. Log one of these: ${use.join(', ')}.` : 'There’s no fair way to compare this one, so it isn’t ranked.')));
+      h('p', null, b.rank < 4 ? [h('b', null, `Next is ${R.RANKS[b.rank + 1]}: `), `${b.name}, ${goalText(b)}.`] : 'That’s the top rank.'),
+      h('div', null, list.map(x => h('div.item', null, h('span', null, x.name, !R.measured(x.name) && h('small', null, x.helps ? 'Estimate, since this lift only helps here' : x.name === x.like ? 'Estimate' : `Estimate, counted as ${x.like.toLowerCase()}`)), h('span.rkl', null, dot(x.rank), R.RANKS[x.rank])))),
+      list.some(x => !R.measured(x.name)) && h('p.note', null, 'Meets only have bench, squat and deadlift. Estimates are worked out from those, so treat them as a rough guide, most of all for machines.')]
+    : h('p', null, use.length ? `No rank yet. Log one of these: ${use.slice(0, 6).join(', ')}.` : 'There’s no fair way to compare this one, so it isn’t ranked.')));
   }
-  const all = () => sheet('Muscle ranks', h('div', null, Object.keys(G.MUSCLES).map(m => h('button.item', { type: 'button', onclick: () => muscle(m) }, h('span', null, G.MUSCLES[m]), h('span.rkl', null, dot(of(m)), of(m) == null ? 'No rank' : R.RANKS[of(m)])))));
+  const all = () => sheet('Muscle ranks', h('div', null, Object.keys(G.MUSCLES).map(m => h('button.item', { type: 'button', onclick: () => muscle(m) }, h('span', null, G.MUSCLES[m]), h('span.rkl', null, dot(of(m)), of(m) == null ? 'No rank' : R.RANKS[of(m)]))), skipped.length && h('p.note.skipped', null, `Not counted, because there’s nothing fair to compare them to: ${skipped.join(', ')}.`)));
   const map = v('svg', { viewBox: '0 0 200 218', class: 'body ranks', role: 'img', 'aria-label': 'Body map colored by rank. Every muscle is listed under See every muscle.' }, bothSides(Object.fromEntries(Object.keys(ranks).map(m => [m, 'r' + of(m)]))));
   map.addEventListener('click', e => { const m = e.target.dataset?.m; if (m) muscle(m); });
   return h('section.set.stack', { id: 'profile' }, head, h('p.note', null, `Muscle ranks for age ${p.age}`), !bw ? [h('p.warn', null, 'Ranks need your body weight.'), btn('Add body weight', edit, 'main')]

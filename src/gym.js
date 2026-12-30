@@ -8,7 +8,7 @@ Bench press|chest|triceps delts;Incline bench press|chest delts|triceps;Dumbbell
 Overhead press|delts|triceps traps;Dumbbell shoulder press|delts|triceps;Lateral raise|delts|;Rear delt fly|delts|traps;Face pull|delts traps|;Shrug|traps|forearms
 Pull-up|lats|biceps traps;Chin-up|lats biceps|traps;Lat pulldown|lats|biceps;Barbell row|lats traps|biceps lowback;Dumbbell row|lats traps|biceps;Seated cable row|lats traps|biceps;Chest-supported row|traps lats|biceps;T-bar row|lats traps|biceps lowback;Straight-arm pulldown|lats|triceps;Rowing machine|lats quads hams|traps glutes biceps
 Barbell curl|biceps|forearms;Dumbbell curl|biceps|forearms;Hammer curl|biceps forearms|;Preacher curl|biceps|;Triceps pushdown|triceps|;Overhead triceps extension|triceps|;Skull crusher|triceps|;Close-grip bench press|triceps|chest;Wrist curl|forearms|;Farmer's carry|forearms traps|abs
-Plank|abs|obliques;Side plank|obliques|abs;Hanging leg raise|abs|obliques;Cable crunch|abs|;Sit-up|abs|;Russian twist|obliques|abs;Pallof press|obliques abs|;Ab wheel rollout|abs|lats`;
+Plank|abs|obliques;Side plank|obliques|abs;Hanging leg raise|abs|obliques;Cable crunch|abs|obliques;Sit-up|abs|;Russian twist|obliques|abs;Pallof press|obliques abs|;Ab wheel rollout|abs|lats`;
 export const EXERCISES = X.split(/[;\n]/).map(s => { const [name, a, b] = s.split('|'); return { name, main: a.split(' '), also: b ? b.split(' ') : [] }; });
 
 export const doneSets = it => it.sets.filter(s => s.done);
