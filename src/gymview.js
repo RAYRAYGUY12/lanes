@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import * as G from './gym.js';
-import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart, guy } from './ui.js';
+import { readExport, convert } from './gymimport.js';
+import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart, stackChart, guy } from './ui.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const STARTERS = [
@@ -26,7 +27,8 @@ export function gymScreen({ S, render }) {
   const unit = S.settings.unit, show = kg => unit === 'lb' ? kg / G.LB : kg, store = x => unit === 'lb' ? x * G.LB : x;
   const lbs = kg => `${r0(show(kg))} ${unit}`, exact = kg => `${r1(show(kg))} ${unit}`;
   const all = () => [...S.exercises, ...G.EXERCISES], find = n => all().find(e => e.name === n);
-  const date = w => new Date(w.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const on = (t, o) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? o : { year: 'numeric' }) });
+  const date = w => on(w.start, { weekday: 'short' });
   const setText = s => (s.w ? `${r1(show(s.w))} × ${s.r}` : `${s.r} reps`);
   const keep = () => save('active', S.active);
 
@@ -74,7 +76,7 @@ export function gymScreen({ S, render }) {
       h('p.note', null, last ? `Last time (${date(last.w)}): ${G.doneSets(last.it).map(setText).join(', ')}${last.it.sets.some(s => s.w) ? ' ' + unit : ''}` : 'First time logging this. Leave weight blank for bodyweight.'),
       h('div.gset.head', null, 'Set', h('span', null, `Weight (${unit})`), h('span', null, 'Reps'), h('span', null, 'Done')),
       it.sets.map((s, i) => {
-        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; tickB.setAttribute('aria-pressed', s.done); await keep(); if (s.done) toast(it.sets.every(x => x.done) ? `${it.name}: all sets done.` : `Set ${i + 1} done.`, null, null, 'lift'); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
+        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; rest(s.done); tickB.setAttribute('aria-pressed', s.done); await keep(); if (s.done) toast(it.sets.every(x => x.done) ? `${it.name}: all sets done.` : `Set ${i + 1} done.`, null, null, 'lift'); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
         const num = (key, val, label, max, conv) => h('input', { type: 'text', inputmode: key === 'w' ? 'decimal' : 'numeric', value: val || '', 'aria-label': `Set ${i + 1} ${label}`, onfocus: e => e.target.select(), onchange: e => {
           const x = e.target.value.trim() ? C.num(e.target.value, max) : 0; if (x == null || (key === 'r' && !Number.isInteger(x))) { e.target.value = val || ''; return toast(key === 'r' ? 'Reps should be a whole number.' : 'Enter a weight.'); }
           s[key] = conv(x); val = x; if (key === 'r' && !x && s.done) { s.done = false; tickB.setAttribute('aria-pressed', 'false'); } keep(); } });
@@ -84,18 +86,40 @@ export function gymScreen({ S, render }) {
       h('div.row', { style: 'margin-top:.6rem' }, btn('Add set', async () => { const l = it.sets.at(-1); it.sets.push({ w: l?.w || 0, r: l?.r || 0, done: false }); await keep(); draw(); }, 'grow'), it.sets.length > 1 && btn('Remove last set', async () => { it.sets.pop(); await keep(); draw(); }, 'grow')));
     draw(); return box;
   }
+  // ----- rest timer and clock -----
+  // The end time is saved with the session, so the countdown is right even after the phone was locked or the app was closed.
+  const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)), hr = Math.floor(s / 3600); return `${hr ? hr + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const restFor = () => S.settings.restSec ?? 120;
+  let paint = () => {};
+  function rest(on) { if (S.active.end) return; S.active.rest = on && restFor() ? Date.now() + restFor() * 1000 : null; paint(); }
+  function timers() {
+    const time = h('span.mac'), left = h('b', { role: 'timer' }), bar = h('div.dock.rest', { hidden: true }, h('span', null, 'Rest ', left), btn('+15 s', () => { S.active.rest += 15000; keep(); paint(); }), btn('Skip', () => { S.active.rest = null; keep(); paint(); }));
+    paint = () => {
+      if (!S.active) return; const now = Date.now(), end = S.active.rest; time.textContent = clock(now - S.active.start);
+      if (end && end <= now) { S.active.rest = null; keep(); if (now - end < 5000) { navigator.vibrate?.([200, 100, 200]); toast('Rest is over. Next set.', null, null, 'flex'); } }
+      bar.hidden = !S.active.rest; if (S.active.rest) left.textContent = clock(S.active.rest - now);
+    };
+    const mine = paint, tick = setInterval(() => { if (!bar.isConnected) clearInterval(tick); else mine(); }, 500); paint();
+    const pick = h('select', { onchange: async e => { S.settings = { ...S.settings, restSec: +e.target.value }; await save('settings', S.settings); if (!restFor()) { S.active.rest = null; keep(); paint(); } } }, [[0, 'Off'], [60, '1 min'], [90, '1 min 30 s'], [120, '2 min'], [180, '3 min'], [300, '5 min']].map(([n, t]) => h('option', { value: n, selected: n === restFor() || null }, t)));
+    pick.value = String(restFor());
+    return [h('div.row.between', { style: 'margin:.2rem 0 1rem' }, h('span', null, 'Time ', time), h('label.inline', null, 'Rest timer', pick)), bar];
+  }
+  function details() {
+    const change = key => e => { const x = e.target.value.trim(); if (key === 'name' && !x) { e.target.value = S.active.name; return toast('Give the session a name.'); } S.active[key] = x; keep(); if (key === 'name') document.querySelector('#view h1').textContent = x; };
+    return h('details', { open: S.active.note ? '' : null }, h('summary', null, 'Name and notes'), h('div.stack', null, field('Name', { value: S.active.name, maxlength: 60, onchange: change('name') }), h('label', null, 'Notes', h('textarea', { rows: 3, maxlength: 1000, onchange: change('note'), placeholder: 'How it felt, what to change next time' }, S.active.note || ''))));
+  }
   async function finish() {
     const items = S.active.items.map(i => ({ ...i, sets: G.doneSets(i) })).filter(i => i.sets.length), left = S.active.items.reduce((n, i) => n + i.sets.filter(s => !s.done).length, 0);
     if (!items.length) return toast('Tick at least one set first, or discard the session.');
     if (left && !await confirmBox('Finish session?', `${left} ${left === 1 ? 'set isn’t' : 'sets aren’t'} ticked and won’t be saved.`, 'Finish')) return;
-    const w = { ...S.active, items, end: S.active.end || Date.now() }, before = S.workouts;
+    const { rest: _, ...session } = S.active, w = { ...session, items, end: S.active.end || Date.now() }, before = S.workouts;
     S.workouts = [...before.filter(x => x.id !== w.id), w];
     if (!await save('workouts', S.workouts)) { S.workouts = before; return; }
     S.active = null; await keep(); render(); summary(w, true);
   }
   function summary(w, isNew) {
     const recs = G.records(w, S.workouts), min = Math.round((w.end - w.start) / 60000), vol = w.items.reduce((s, i) => s + G.volume(i), 0), LABEL = { weight: 'Heaviest set', volume: 'Most volume', reps: 'Most reps' };
-    const d = sheet(isNew ? 'Workout complete' : w.name, h('div.stack', null, isNew && guy(recs.length ? 'best' : 'lift', recs.length ? 'guy.block.blue' : 'guy.block'), h('p.note', null, [date(w), min > 0 && min < 600 && `${min} min`, vol > 0 && `${lbs(vol)} total volume`].filter(Boolean).join(' · ')), muscleMap(G.worked(w.items, find)),
+    const d = sheet(isNew ? 'Workout complete' : w.name, h('div.stack', null, isNew && guy(recs.length ? 'best' : 'lift', recs.length ? 'guy.block.blue' : 'guy.block'), h('p.note', null, [date(w), min > 0 && min < 600 && `${min} min`, vol > 0 && `${lbs(vol)} total volume`].filter(Boolean).join(' · ')), w.note && h('p', { style: 'white-space:pre-wrap' }, w.note), muscleMap(G.worked(w.items, find)),
       recs.length ? h('div', null, h('h2', { style: 'margin-bottom:.6rem' }, 'New bests'), h('div.recs', { tabindex: 0, role: 'group', 'aria-label': 'New bests' }, recs.map(r => h('div.rec', null, h('small', null, LABEL[r.type]), h('b', null, r.type === 'reps' ? `${r.value} reps` : r.type === 'weight' ? exact(r.value) : lbs(r.value)), r.name)))) : '',
       h('div', null, h('h2', null, 'Exercises'), w.items.map(it => h('button.item', { type: 'button', onclick: () => progress(it.name) }, h('span', null, it.name, h('small', null, G.doneSets(it).map(setText).join(', ') + (G.top(it) ? ' ' + unit : ''))), h('span.mac', null, G.volume(it) ? lbs(G.volume(it)) : '')))),
       btn('Done', () => d.close(), 'main', { style: 'width:100%' }),
@@ -104,25 +128,69 @@ export function gymScreen({ S, render }) {
   }
   function progress(name) {
     const hs = G.history(S.workouts, name), box = h('div.stack'), weighted = hs.some(x => G.top(x.it)); let mode = weighted ? 'top' : 'reps';
-    const MODES = weighted ? [['top', 'Heaviest set'], ['vol', 'Volume']] : [['reps', 'Total reps']], val = it => mode === 'top' ? show(G.top(it)) : mode === 'vol' ? show(G.volume(it)) : G.doneSets(it).reduce((n, s) => n + s.r, 0);
+    const MODES = weighted ? [['top', 'Heaviest set'], ['one', 'Est. max'], ['vol', 'Volume']] : [['reps', 'Total reps']], val = it => mode === 'top' ? show(G.top(it)) : mode === 'one' ? show(G.oneRep(it)) : mode === 'vol' ? show(G.volume(it)) : G.doneSets(it).reduce((n, s) => n + s.r, 0);
     const draw = () => {
       const head = h('p', { 'aria-live': 'polite' }), say = i => head.replaceChildren(h('b', null, `${r1(val(hs[i].it))} ${mode === 'reps' ? 'reps' : unit}`), ` · ${date(hs[i].w)}`); say(hs.length - 1);
       box.replaceChildren(...[MODES.length > 1 && h('div.seg', { role: 'group', 'aria-label': 'Measure' }, MODES.map(([k, t]) => btn(t, () => { mode = k; draw(); }, '', { 'aria-pressed': String(k === mode) }))), head,
-        lineChart(hs.map(x => ({ x: x.w.start, y: val(x.it), label: new Date(x.w.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) })), { pick: say, label: `${name}, progress by session`, fmt: r0 }),
+        lineChart(hs.map(x => ({ x: x.w.start, y: val(x.it), label: on(x.w.start) })), { pick: say, label: `${name}, progress by session`, fmt: r0 }),
+        mode === 'one' && h('p.note', null, 'The most you could likely lift once, worked out from your sets. It’s an estimate, so don’t load the bar to it without a spotter.'),
         h('h2', null, 'Sessions'), h('div', null, [...hs].reverse().map(x => h('div.item', null, h('span', null, date(x.w)), h('span', { style: 'text-align:right' }, G.doneSets(x.it).map(setText).join(', ')))))].filter(Boolean));
     };
     draw(); sheet(name, box);
   }
 
+  // ----- bringing in history from another app -----
+  function importSheet() {
+    const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,.json,text/csv,text/plain,text/tab-separated-values,application/json', hidden: true, onchange: async ev => {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      try { if (f.size > 3e7) throw new Error('That file is too big to be a workout export.'); const got = readExport(await f.text()); d.close(); preview(got); } catch (e) { toast(e.message); }
+    } });
+    const how = (app, text) => h('div.item', null, h('span', null, app, h('small', null, text)));
+    const d = sheet('Import workouts', h('div.stack', null, h('p', null, 'Export your history from your other app, save the file to your phone, then choose it here.'),
+      h('div', null, how('Strong', 'In its settings, export your data as CSV.'), how('Hevy', 'Profile, Settings, Export & Import Data, then export your workouts.'), how('Iron', 'Settings, Backup & Export, Workout Data, then JSON.'), how('FitNotes', 'Settings, then export your workouts to CSV.')),
+      btn('Choose file', () => file.click(), 'main', { style: 'width:100%' }), file, h('p.note', null, 'You’ll see what’s in the file before anything is added.')));
+  }
+  function preview(got) {
+    let from = unit, replace = false; const box = h('div.stack'), plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`, day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const draw = () => {
+      const { workouts, exercises, names } = convert(got, from, S.exercises), have = new Set(S.workouts.map(w => w.id)), fresh = workouts.filter(w => !have.has(w.id)), again = workouts.length - fresh.length, add = replace ? workouts : fresh;
+      const best = new Map(); for (const w of workouts) for (const it of w.items) best.set(it.name, Math.max(best.get(it.name) || 0, G.top(it)));
+      const heavy = [...best].filter(b => b[1]).sort((a, b) => b[1] - a[1]).slice(0, 3), renamed = [...names].filter(([a, b]) => a !== b);
+      fill(box, h('p', null, h('b', null, `${plural(workouts.length, 'session')} from ${got.app}`), h('br'), `${day(workouts[0].start)} to ${day(workouts.at(-1).start)}, ${plural(best.size, 'exercise')}`),
+        got.asks && h('div.stack', null, h('h2', null, 'Which unit did you use there?'), h('p.note', null, 'The file doesn’t say. Check that your heaviest sets below look right.'),
+          h('div.seg', { role: 'group', 'aria-label': 'Unit in the file' }, ['lb', 'kg'].map(u => btn(u, () => { from = u; draw(); box.querySelector('.seg [aria-pressed=true]').focus(); }, '', { 'aria-pressed': String(u === from) })))),
+        heavy.length > 0 && h('div', null, h('h2', null, 'Heaviest sets'), heavy.map(([n, w]) => h('div.item', null, h('span', null, n), h('span.mac', null, exact(w))))),
+        got.timed + got.bad > 0 && h('p.note', null, [got.timed > 0 && `${plural(got.timed, 'cardio or timed set')} left out, since the gym log tracks weight and reps.`, got.bad > 0 && `${plural(got.bad, 'row')} left out because the date, weight or reps couldn’t be read.`].filter(Boolean).join(' ')),
+        renamed.length > 0 && h('details', null, h('summary', null, `${plural(renamed.length, 'exercise')} matched to this app’s names`), renamed.map(([a, b]) => h('div.item', null, h('span', null, a), h('span', { style: 'text-align:right' }, b)))),
+        exercises.length > 0 && h('details', null, h('summary', null, `${plural(exercises.length, 'exercise')} will be added to your list`), h('p.note', null, 'The muscle is a guess from the name.'), exercises.map(e => h('div.item', null, h('span', null, e.name), h('span', null, e.main.map(m => G.MUSCLES[m]).join() || 'Not known')))),
+        again > 0 && h('label.check', null, h('input', { type: 'checkbox', checked: replace, onchange: e => { replace = e.target.checked; draw(); box.querySelector('[type=checkbox]').focus(); } }), h('span', null, `Replace the ${plural(again, 'session')} you already imported`, h('small', null, 'Use this if you picked the wrong unit. Edits you made to them here are lost.'))),
+        add.length ? btn(`Import ${plural(add.length, 'session')}`, () => bring(add, exercises), 'main', { style: 'width:100%' }) : h('p', null, 'You’ve already imported everything in this file.'));
+    };
+    const bring = async (add, exercises) => {
+      const before = [S.workouts, S.exercises], ids = new Set(add.map(w => w.id)), used = new Set(add.flatMap(w => w.items.map(i => i.name)));
+      const put = async (w, e) => { S.workouts = w; S.exercises = e; return await save('exercises', e) && await save('workouts', w); };
+      if (!await put([...before[0].filter(w => !ids.has(w.id)), ...add].sort((a, b) => a.start - b.start), [...before[1], ...exercises.filter(e => used.has(e.name))])) return void await put(...before);
+      const after = S.workouts; d.close(); render();
+      toast(`${plural(add.length, 'session')} imported.`, 'Undo', async () => { if (S.workouts !== after) return toast('You’ve logged something since, so this can’t be undone.'); await put(...before); render(); });
+    };
+    draw(); const d = sheet('Check your import', box);
+  }
+
   // ----- the tab itself -----
+  const [clockRow, restBar] = S.active && !S.active.end ? timers() : [];
   if (S.active) return [h('div.row.between', { style: 'margin-bottom:.4rem' }, h('h1', null, S.active.name), btn('Discard', async () => { if (await confirmBox(S.active.end ? 'Discard your changes?' : 'Discard this session?', S.active.end ? 'The session goes back to how it was.' : 'The sets you’ve entered will be lost.', 'Discard')) { S.active = null; await keep(); render(); } }, 'text')),
-    h('p.note', { style: 'margin-bottom:1rem' }, 'Tick each set when it’s done. This is saved as you go.'), h('div.stack', null, S.active.items.map(exerciseCard), btn('Add exercise', () => picker(async n => { if (S.active.items.some(i => i.name === n)) return toast('That’s already in this session.'); S.active.items.push(fresh(n)); await keep(); render(); }), '', { style: 'width:100%' }), btn('Finish session', finish, 'main', { style: 'width:100%' }))];
+    h('p.note', null, 'Tick each set when it’s done. This is saved as you go.'), ...(S.active.end ? [] : [clockRow]), h('div.stack', null, details(), S.active.items.map(exerciseCard), btn('Add exercise', () => picker(async n => { if (S.active.items.some(i => i.name === n)) return toast('That’s already in this session.'); S.active.items.push(fresh(n)); await keep(); render(); }), '', { style: 'width:100%' }), btn('Finish session', finish, 'main', { style: 'width:100%' })), ...(S.active.end ? [] : [restBar])];
   const dow = new Date().getDay(), plans = [...S.routines].sort((a, b) => b.days.includes(dow) - a.days.includes(dow)), done = [...S.workouts].sort((a, b) => b.start - a.start);
   const lifts = [...new Set(done.flatMap(w => w.items.map(i => i.name)))];
+  /** Long lists start short, with a button for the rest. */
+  const long = (all, n, row) => { const box = h('div', null, all.slice(0, n).map(row)); if (all.length > n) box.append(btn(`Show all ${all.length.toLocaleString()}`, () => box.replaceChildren(...all.map(row)), 'text')); return box; };
+  const weekChart = () => { const wk = G.weekly(S.workouts, C.dayKey()), say = h('p.note', { 'aria-live': 'polite' }), tell = i => say.textContent = `${wk[i].count} ${wk[i].count === 1 ? 'session' : 'sessions'}, ${i === wk.length - 1 ? 'this week' : 'week of ' + on(wk[i].from + 'T12:00')}`; tell(wk.length - 1);
+    return h('div', null, say, stackChart(wk.map(x => ({ label: on(x.from + 'T12:00'), parts: [{ cls: 'mc', value: x.count }] })), { pick: tell, label: 'Sessions per week, last 8 weeks', least: 4 })); };
   return [h('h1.title', null, 'Gym'),
     ...plans.map(p => h('div.plan', null, h('div.row.between', null, h('h2', null, p.name), btn('Edit', () => planSheet(p), 'text', { 'aria-label': `Edit ${p.name}` })), h('p.note', null, [p.days.includes(dow) ? 'Today' : p.days.slice().sort((a, b) => (a || 7) - (b || 7)).map(i => DOW[i]).join(', '), `${p.exercises.length} exercises`].filter(Boolean).join(' · ')), btn(`Start ${p.name}`, () => start(p.name, p.exercises), p.days.includes(dow) ? 'main' : '', { style: 'width:100%;margin-top:.7rem' }))),
     !plans.length && h('div.stack', { style: 'margin-bottom:.8rem' }, guy('lift', 'guy.block'), h('p', null, 'Set up a workout for each of your gym days, then start it from here.'), btn('Start with push, pull and legs', async () => { S.routines = STARTERS.map(([name, exercises]) => ({ id: uid(), name, days: [], exercises: [...exercises] })); await save('routines', S.routines); render(); toast('Added. Edit them to fit your gym and pick days.'); }, 'main', { style: 'width:100%' })),
-    h('div.row', null, btn('New workout', () => planSheet(), 'grow'), btn('Empty session', () => start('Workout', []), 'grow')),
-    lifts.length && h('h2.sec', null, 'Progress by exercise'), lifts.length && h('div', null, lifts.slice(0, 40).map(n => { const l = G.history(S.workouts, n).at(-1).it; return h('button.item', { type: 'button', onclick: () => progress(n) }, h('span', null, n), h('span.mac', null, G.top(l) ? exact(G.top(l)) : `${G.doneSets(l).reduce((a, s) => a + s.r, 0)} reps`)); })),
-    done.length && h('h2.sec', null, 'Past sessions'), done.length && h('div', null, done.slice(0, 100).map(w => h('button.item', { type: 'button', onclick: () => summary(w) }, h('span', null, w.name, h('small', null, `${date(w)} · ${w.items.length} ${w.items.length === 1 ? 'exercise' : 'exercises'}`)))))].filter(Boolean);
+    h('div.row', null, btn('New workout', () => planSheet(), 'grow'), btn('Empty session', () => start('Workout', []), 'grow')), btn('Import from another app', importSheet, 'text'),
+    done.length && h('h2.sec', null, 'Sessions per week'), done.length && weekChart(),
+    lifts.length && h('h2.sec', null, 'Progress by exercise'), lifts.length && long(lifts, 40, n => { const l = G.history(S.workouts, n).at(-1).it; return h('button.item', { type: 'button', onclick: () => progress(n) }, h('span', null, n), h('span.mac', null, G.top(l) ? exact(G.top(l)) : `${G.doneSets(l).reduce((a, s) => a + s.r, 0)} reps`)); }),
+    done.length && h('h2.sec', null, 'Past sessions'), done.length && long(done, 100, w => h('button.item', { type: 'button', onclick: () => summary(w) }, h('span', null, w.name, h('small', null, `${date(w)} · ${w.items.length} ${w.items.length === 1 ? 'exercise' : 'exercises'}`))))].filter(Boolean);
 }

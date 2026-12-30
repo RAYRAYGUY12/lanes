@@ -1,5 +1,5 @@
 import * as db from './store.js';
-import { buddy, buddyFace } from './buddy.js';
+import { buddy, buddyFace, TRAINING } from './buddy.js';
 import { durpy, durpyFace } from './durpy.js';
 
 // Shared interface pieces. Text always goes in as text nodes, never as HTML.
@@ -24,10 +24,21 @@ export const btn = (label, onclick, cls = '', props) => h('button' + (cls && '.'
 export const field = (label, props) => h('label', null, label, h('input', { type: 'text', autocomplete: 'off', ...props }));
 export const grams = props => ({ inputmode: 'decimal', ...props });
 // The mascot's drawings are fixed strings from buddy.js, never user text, so parsing them as markup is safe.
-export const DURPY = 'Mr. Durpy';
+export const DURPY = 'Mr. Durpy'; // the saved value on phones that already picked this look, so it stays
 export const mascot = { skin: 'Brown', tiers: { p: 0, c: 0, f: 0 } };
 const drawn = (cls, html) => { const el = h('div.' + cls); el.innerHTML = html; return el; };
 export const guy = (pose, cls = 'guy') => drawn(cls, (mascot.skin === DURPY ? durpy : buddy)(pose, mascot));
+/** Trains while you're in Settings: a new exercise every few seconds, or when you tap him. */
+let move = Math.floor(Math.random() * 8);
+export function trainer() {
+  const ids = Object.keys(TRAINING);
+  const box = h('button.trainer', { type: 'button', onclick: () => { next(); clearInterval(clock); } });
+  const draw = () => { const id = ids[move % ids.length]; box.className = 'trainer' + (id === 'bolt' ? ' night' : ''); box.setAttribute('aria-label', `Zeus: ${TRAINING[id]}. Show the next exercise.`); box.replaceChildren(guy(id)); };
+  const next = () => { move++; draw(); };
+  const clock = setInterval(() => { if (!box.isConnected) clearInterval(clock); else if (!document.hidden && !document.querySelector('dialog[open]')) next(); }, 9000);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) clearInterval(clock);
+  draw(); return box;
+}
 export const guyFace = skin => { const el = drawn('face', skin === DURPY ? durpyFace() : buddyFace(skin)); el.setAttribute('aria-hidden', 'true'); return el; };
 export const hooks = {};
 let toastTimer;
@@ -75,8 +86,8 @@ function touchable(svg, n, left, width, pick) {
 export const niceMax = m => { const p = 10 ** Math.floor(Math.log10(m || 1)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map(x => x * p).find(x => x >= m) || 1; };
 const grid = (W, H, B, max, fmt) => [0, .25, .5, .75, 1].map(t => { const y = 8 + (1 - t) * (H - B - 8); return [v('line', { x1: 0, x2: W - 36, y1: y, y2: y, class: 'gridline' }), t % .5 === 0 && v('text', { x: W, y: y + 4, 'text-anchor': 'end', class: 'tick' }, fmt(max * t))]; });
 /** rows: [{label, parts:[{cls, value}]}] */
-export function stackChart(rows, { pick, label, ticks = 4 }) {
-  const W = 340, H = 230, B = 22, max = niceMax(Math.max(...rows.map(r => r.parts.reduce((s, p) => s + p.value, 0)))), w = (W - 40) / rows.length, bw = Math.min(24, Math.max(2, w - (w > 8 ? 3 : 1)));
+export function stackChart(rows, { pick, label, ticks = 4, least = 0 }) {
+  const W = 340, H = 230, B = 22, max = niceMax(Math.max(least, ...rows.map(r => r.parts.reduce((s, p) => s + p.value, 0)))), w = (W - 40) / rows.length, bw = Math.min(24, Math.max(2, w - (w > 8 ? 3 : 1)));
   const svg = v('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label }, grid(W, H, B, max, x => r0(x)));
   const every = Math.ceil(rows.length / ticks);
   const cols = rows.map((r, i) => {

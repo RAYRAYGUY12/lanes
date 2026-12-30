@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/core.test.mjs tests/more.test.mjs tests/sync.test.mjs tests/macros.test.mjs tests/week.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/more.test.mjs tests/sync.test.mjs tests/macros.test.mjs tests/week.test.mjs tests/style.test.mjs tests/import.test.mjs tests/mascots.test.mjs",
     "build": "node build.mjs"
   },
   "keywords": [],
@@ -15,7 +15,6 @@
   "license": "ISC",
   "type": "module",
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource/bagel-fat-one": "^6.0.1",
     "@fontsource/barlow": "^6.0.1",
     "@fontsource/barlow-condensed": "^6.0.1",

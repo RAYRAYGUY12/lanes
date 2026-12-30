@@ -6,7 +6,7 @@ export const enabled = () => !!(F.apiKey && F.projectId && F.clientId);
 // ---------- what gets synced: one document per day, workout or list ----------
 const LISTS = ['foods', 'meals', 'weights', 'routines', 'exercises'];
 export function toDocs(S) {
-  const { aiKey, ...settings } = S.settings, o = { settings }; // the AI key never leaves the phone
+  const o = { settings: S.settings };
   for (const k of LISTS) o[k] = S[k];
   for (const k in S.days) o['day:' + k] = S.days[k];
   for (const w of S.workouts) o['workout:' + w.id] = w;
@@ -16,7 +16,7 @@ export function toDocs(S) {
 export function applyDoc(S, key, v) {
   if (key.startsWith('day:')) { const k = key.slice(4); if (v) S.days[k] = v; else delete S.days[k]; return key; }
   if (key.startsWith('workout:')) { const id = key.slice(8), rest = S.workouts.filter(w => w.id !== id); S.workouts = v ? [...rest, v].sort((a, b) => a.start - b.start) : rest; return 'workouts'; }
-  if (key === 'settings') { if (v) S.settings = { ...S.settings, ...v, aiKey: S.settings.aiKey }; return key; }
+  if (key === 'settings') { if (v) S.settings = { ...S.settings, ...v }; return key; }
   if (LISTS.includes(key) && v) { S[key] = v; return key; }
   return null;
 }

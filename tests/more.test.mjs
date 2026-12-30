@@ -56,3 +56,8 @@ test('mascot tiers: earned by hitting targets, one free miss, over is fine, macr
   assert.equal(run([...hit(7), 20]).p.points, 7, 'today is not a miss yet'); assert.equal(run([95, 50, 50, 50, 50, 50]).p.points, 0);
   assert.equal(C.progress({}, set, T).p.tier, 0);
 });
+test('quotes: one you just saw rarely comes back, but it can', async () => {
+  const { nextQuote, QUOTES } = await import('../src/quotes.js'), n = QUOTES.length, shown = new Set(); let seen = [0], last = [], soon = 0; const N = 40000;
+  for (let i = 0; i < N; i++) { const q = nextQuote(seen); assert.ok(q >= 0 && q < n); assert.notEqual(q, seen[0]); if (last.includes(q)) soon++; last = [q, ...last].slice(0, 5); seen = [q, ...seen.filter(x => x !== q)]; shown.add(q); }
+  assert.equal(shown.size, n); assert.ok(soon > 0 && soon / N < .02, `${soon / N}`); console.log('back within 5 clicks:', (soon / N * 100).toFixed(2) + '%');
+});

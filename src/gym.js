@@ -14,6 +14,13 @@ export const EXERCISES = X.split(/[;\n]/).map(s => { const [name, a, b] = s.spli
 export const doneSets = it => it.sets.filter(s => s.done);
 export const volume = it => doneSets(it).reduce((v, s) => v + s.w * s.r, 0);
 export const top = it => doneSets(it).reduce((m, s) => Math.max(m, s.w), 0);
+/** Estimated one-rep max (Brzycki). It's only fair up to about 12 reps, so longer sets count as 12. */
+export const oneRep = it => doneSets(it).reduce((m, s) => Math.max(m, s.w * 36 / (37 - Math.min(s.r, 12))), 0);
+/** Sessions per week for the last n weeks, Monday first, oldest first: [{ from, count }]. */
+export function weekly(workouts, today, n = 8) {
+  const d = new Date(today + 'T12:00'), day = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * (n - 1));
+  return Array.from({ length: n }, () => { const from = day(d); d.setDate(d.getDate() + 7); const to = day(d); return { from, count: workouts.filter(w => w.day >= from && w.day < to).length }; });
+}
 const reps = it => doneSets(it).reduce((n, s) => n + s.r, 0);
 /** Finished sessions containing an exercise, oldest first. */
 export const history = (workouts, name, skip) => workouts.filter(w => w.id !== skip).sort((a, b) => a.start - b.start)

@@ -22,18 +22,18 @@ function cloud() {
   };
   return { docs, before: f => { hook = f; }, dropNextReply: () => { loseReply = true; } };
 }
-const phone = () => ({ S: { settings: { hideCal: true, aiKey: 'sk-secret', skin: 'Brown', training: { p: null, c: null, f: null } }, days: {}, foods: {}, meals: [], weights: {}, workouts: [], routines: [], exercises: [] }, base: Y.freshBase(), disk: {} });
+const phone = () => ({ S: { settings: { hideCal: true, skin: 'Brown', training: { p: null, c: null, f: null } }, days: {}, foods: {}, meals: [], weights: {}, workouts: [], routines: [], exercises: [] }, base: Y.freshBase(), disk: {} });
 const go = p => Y.syncOnce(p.S, p.base, async o => { for (const k in o) if (o[k] === undefined) delete p.disk[k]; else p.disk[k] = structuredClone(o[k]); });
 const log = (p, day, id, grams = 100) => { const d = p.S.days[day] || { type: 'training', entries: [] }; p.S.days[day] = { ...d, entries: [...d.entries, { id, grams, food: { id: 'x', name: 'x' } }] }; };
 const ids = (p, day) => (p.S.days[day]?.entries || []).map(e => e.id).sort().join();
 const start = () => { store = {}; Y.useAccount(me); return cloud(); };
 
-test('sync: past data goes up, a new phone gets all of it, settings are not reset, the AI key stays put', async () => {
-  const c = start(), a = phone(), b = phone();
+test('sync: past data goes up, a new phone gets all of it, settings are not reset', async () => {
+  start(); const a = phone(), b = phone();
   a.S.settings.skin = 'Green'; a.S.settings.training.p = 150; a.S.weights['2026-01-01'] = 70; a.S.workouts = [{ id: 'w1', start: 1, items: [] }]; for (let i = 10; i < 30; i++) log(a, `2026-01-${i}`, 'e' + i);
-  await go(a); assert.equal(Y.pending(a.S, a.base), 0); assert.ok(![...c.docs.values()].some(d => JSON.stringify(d).includes('sk-secret')), 'key uploaded');
-  b.S.settings.aiKey = 'own'; log(b, '2026-01-10', 'fromB'); assert.equal(await go(b), true);
-  assert.equal(b.S.settings.skin, 'Green'); assert.equal(b.S.settings.training.p, 150); assert.equal(b.S.settings.aiKey, 'own'); assert.equal(Object.keys(b.S.days).length, 20); assert.equal(ids(b, '2026-01-10'), 'e10,fromB'); assert.equal(b.S.workouts.length, 1);
+  await go(a); assert.equal(Y.pending(a.S, a.base), 0);
+  log(b, '2026-01-10', 'fromB'); assert.equal(await go(b), true);
+  assert.equal(b.S.settings.skin, 'Green'); assert.equal(b.S.settings.training.p, 150); assert.equal(Object.keys(b.S.days).length, 20); assert.equal(ids(b, '2026-01-10'), 'e10,fromB'); assert.equal(b.S.workouts.length, 1);
   assert.deepEqual(b.disk['day:2026-01-15'], a.S.days['2026-01-15']); await go(a); assert.equal(ids(a, '2026-01-10'), 'e10,fromB'); assert.equal(await go(a), false, 'nothing left to do');
 });
 test('sync: edits and deletes on two phones both survive, deletes stay deleted', async () => {

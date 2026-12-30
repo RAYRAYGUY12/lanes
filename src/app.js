@@ -1,14 +1,15 @@
 import * as C from './core.js';
 import * as db from './store.js';
 import * as G from './gym.js';
-import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, mascot, DURPY, hooks } from './ui.js';
+import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, trainer, mascot, DURPY, hooks } from './ui.js';
 import { BUDDY_CSS, SKINS } from './buddy.js';
 import { ACTIVITY, GOALS, plans } from './macros.js';
 import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
+import { QUOTES, nextQuote } from './quotes.js';
 
-const APP = 'Lanes', MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], NAMES = { p: 'Protein', c: 'Carbs', f: 'Fat' };
-const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, aiKey: '', unit: 'lb', mapView: 'consumed', skin: 'Brown', plan: null, week: null };
+const APP = 'OLYMPIAN macros', MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], NAMES = { p: 'Protein', c: 'Carbs', f: 'Fat' };
+const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, unit: 'lb', mapView: 'consumed', skin: 'Brown', plan: null, week: null };
 const GYM = () => ({ weights: {}, workouts: [], routines: [], exercises: [], active: null });
 const S = { settings: DEFAULTS, days: {}, foods: {}, meals: [], ...GYM() };
 const showCal = () => !S.settings.hideCal;
@@ -38,6 +39,7 @@ const slim = ({ id, src, name, full, code, per100, portions, checked }) => ({ id
 const guessMeal = () => { const x = new Date().getHours(); return x < 11 ? MEALS[0] : x < 16 ? MEALS[1] : x < 22 ? MEALS[2] : MEALS[3]; };
 async function load() {
   const o = await db.all();
+  if (o.settings && 'aiKey' in o.settings) { delete o.settings.aiKey; await db.put('settings', o.settings); } // photo logging is gone, so its key goes too
   Object.assign(S, { settings: { ...DEFAULTS, ...o.settings }, foods: o.foods || {}, meals: o.meals || [], days: {} });
   for (const [k, d] of Object.entries(GYM())) S[k] = o[k] ?? d;
   for (const k in o) if (k.startsWith('day:')) S.days[k.slice(4)] = o[k];
@@ -71,7 +73,7 @@ async function arrive() {
   const { account: a, then } = got, before = (await db.all()).sync?.uid;
   if (before && before !== a.uid) {
     if (!await confirmBox('Switch accounts?', `This phone has a log from a different account. Switching replaces it with the one saved for ${a.email}. Anything the old account hasn’t saved yet is lost.`, 'Switch')) return;
-    clearTimeout(timer); await running; await db.replaceAll({ settings: { ...DEFAULTS, aiKey: S.settings.aiKey } }); await load();
+    clearTimeout(timer); await running; await db.replaceAll({ settings: { ...DEFAULTS } }); await load();
   }
   Y.useAccount(a); tab = 'more'; sync = { state: 'ok', at: 0 }; render();
   if (then === 'delete') return removeAccount();
@@ -94,7 +96,7 @@ function accountSection() {
   const a = Y.account();
   return h('section.set.stack', { id: 'account' }, h('h2', null, 'Account'), a ? [h('p', null, a.email), h('p.note', { id: 'sync', role: 'status' }, SYNC[sync.state]()),
     sync.state === 'signin' && btn('Sign in again', () => signIn(), 'main', { style: 'width:100%' }), h('div.row', null, btn('Sync now', async () => { sync = { ...sync, state: 'ok' }; await syncNow(); }, 'grow'), btn('Sign out', signOut, 'grow')), btn('Delete account and data', removeAccount, 'text')]
-    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and guy to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' }), h('p.note', null, 'Your photo logging key is never uploaded.')]);
+    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and guy to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' })]);
 }
 async function foods() {
   if (!usda) {
@@ -170,11 +172,16 @@ function tierSheet() {
     h('p', null, 'Hit a macro and it earns a point that day. Getting 90% of the way counts, and going over never costs you.'), h('p', null, `Tiers unlock at ${C.TIER_AT.slice(0, 3).join(', ')} and ${C.TIER_AT[3]} points. Max out all three and he gets a crown.`),
     h('p.note', null, 'The first missed day is free. After that, each missed day in a row costs 2 points. Days you don’t log count as missed.')));
 }
+let seen = [nextQuote([])];
+function quoteLine() {
+  const text = h('p', { 'aria-live': 'polite' }), show = () => { const [q, who] = QUOTES[seen[0]]; fill(text, q, who && h('small', null, who)); }; show();
+  return h('div.quote', null, text, btn('↻', () => { const q = nextQuote(seen); seen = [q, ...seen.filter(x => x !== q)]; show(); }, '', { 'aria-label': 'Show another quote' }));
+}
 function hero(n, type) {
   const hr = new Date().getHours(), first = !greeted; greeted = true;
   const [pose, line] = first ? ['hello', hr < 5 ? 'Up late?' : hr < 12 ? 'Good morning.' : hr < 18 ? 'Good afternoon.' : 'Good evening.']
     : type === 'rest' ? ['rest', 'Low day. Recharge.'] : ['flex', n ? `${n} ${n === 1 ? 'food' : 'foods'} logged today.` : 'Ready when you are.'];
-  return h('header.hero.' + pose + (pose === 'flex' && (mascot.tiers.c || mascot.tiers.f) ? '.night' : ''), null, h('div', null, h('h1.logo', null, APP), h('p.mono', null, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })), h('p.line', null, line)), guy(pose));
+  return h('header.hero.' + pose + (pose === 'flex' && (mascot.tiers.c || mascot.tiers.f) ? '.night' : ''), null, h('h1.logo', null, APP), h('div', null, h('p.mono', null, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })), h('p.line', null, line)), guy(pose));
 }
 function dashboard() {
   const now = C.dayKey(), t = C.total(day(now).entries), goal = targetFor(now), wk = C.buckets(S.days, C.shiftDay(now, -6), now, 1), any = Object.values(S.days).some(d => d.entries.length);
@@ -185,6 +192,7 @@ function dashboard() {
   const trained = new Set(S.workouts.map(w => w.day));
   return [
     hero(day(now).entries.length, day(now).type),
+    quoteLine(),
     goal && tierRow(),
     h('div.panel', null, pages, dots),
     Y.account() && sync.state === 'signin' && h('p.warn', null, 'Your log has stopped saving to your account. ', btn('Sign in again', () => signIn(), 'text')),
@@ -289,25 +297,25 @@ function saveMeal(m, es) {
 }
 
 // ---------- adding food ----------
-async function addSheet(pick) {
+async function addSheet() {
   const list = h('div'), k = curKey();
   const q = h('input', { type: 'search', placeholder: 'Search foods', 'aria-label': 'Search foods', autocomplete: 'off', enterkeyhint: 'search', oninput: () => show() });
-  const choose = pick ? f => { d.close(); pick(f); } : (f, e) => foodSheet(f, { k, like: e });
+  const choose = (f, e) => foodSheet(f, { k, like: e });
   let every = [];
   const show = () => {
     const s = q.value.trim();
     if (!s) {
       const rec = recents();
       return list.replaceChildren(
-        !pick && S.meals.length ? h('section.meal', null, h('h2', null, 'Saved meals'), S.meals.map(m => item(m.name, `${m.items.length} foods`, C.total(m.items), () => mealSheet(m, k)))) : '',
-        rec.length ? h('section.meal', null, h('h2', null, 'Recent'), rec.map(e => item(e.food.name, amount(e), C.scale(e.food.per100, e.grams), () => choose(S.foods[e.food.id] || e.food, e)))) : h('p.note', { style: 'margin-top:1rem' }, 'Search for a food, scan a barcode, or take a photo.'));
+        S.meals.length ? h('section.meal', null, h('h2', null, 'Saved meals'), S.meals.map(m => item(m.name, `${m.items.length} foods`, C.total(m.items), () => mealSheet(m, k)))) : '',
+        rec.length ? h('section.meal', null, h('h2', null, 'Recent'), rec.map(e => item(e.food.name, amount(e), C.scale(e.food.per100, e.grams), () => choose(S.foods[e.food.id] || e.food, e)))) : h('p.note', { style: 'margin-top:1rem' }, 'Search for a food or scan a barcode.'));
     }
     const hits = C.search(every, s);
     list.replaceChildren(hits.length ? h('p.note', { style: 'margin-top:.8rem' }, 'Protein, carbs and fat per 100 g') : h('p', { style: 'margin:1rem 0' }, `No match for “${s}”. Try fewer words, or create it from the label.`),
       ...hits.map(f => item(f.name, SRC[f.src] + cal(f.per100), f.per100, () => choose(f))));
   };
-  const d = sheet(pick ? 'Choose a food' : 'Add food', h('div.stack', null, q,
-    !pick && h('div.actions', null, btn('Scan barcode', () => scanSheet(k)), btn('Take photo', () => photoSheet(k)), btn('Create food', () => editFood(null, f => foodSheet(f, { k })))), list));
+  const d = sheet('Add food', h('div.stack', null, q,
+    h('div.actions', null, btn('Scan barcode', () => scanSheet(k)), btn('Create food', () => editFood(null, f => foodSheet(f, { k })))), list));
   show(); q.focus();
   try { every = await foods(); if (q.value) show(); } catch (e) { list.replaceChildren(h('p.warn', null, e.message)); }
 }
@@ -415,53 +423,16 @@ async function scanSheet(k) {
   catch { video.hidden = true; say('The camera is blocked. Allow it in your browser settings, or use an option below.'); }
 }
 
-// ---------- photo ----------
-function photoSheet(k) {
-  if (!S.settings.aiKey) {
-    const d = sheet('Photo logging', h('div.stack', null, h('p', null, 'Photo logging needs an API key from Anthropic, added once in Settings. The account holder has to be an adult and pays a small amount per photo.'), h('p', null, 'Search, barcode scanning and everything else work without it.'), btn('Open Settings', () => { closeAll(); tab = 'more'; render(); $('#ai').scrollIntoView(); }, 'main')));
-    return;
-  }
-  const body = h('div.stack'), file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: ev => { if (ev.target.files[0]) read(ev.target.files[0]); ev.target.value = ''; } });
-  const intro = msg => body.replaceChildren(msg ? h('p.warn', { role: 'alert' }, msg) : '', h('p', null, 'Get the whole plate in frame from slightly above. A fork or hand in the shot helps judge size.'), btn('Choose or take a photo', () => file.click(), 'main', { style: 'width:100%' }), h('p.note', null, 'The photo is sent to Anthropic to identify the food. Lanes doesn’t keep it.'));
-  const d = sheet('Photo logging', h('div', null, file, body)); intro();
-  async function read(f) {
-    try {
-      const ai = await import('./ai.js'), url = await ai.shrink(f);
-      body.replaceChildren(h('img.shot', { src: url, alt: 'Your photo' }), h('p', { role: 'status' }, 'Identifying the food. This can take up to a minute.'));
-      const [res, every] = await Promise.all([ai.readPhoto(url, S.settings.aiKey), foods()]);
-      if (!d.open) return;
-      if (!res.foods.length) return intro('No food found in that photo. Try another one.');
-      review(url, res, every);
-    } catch (e) { console.error(e); if (d.open) intro(e.message || 'The photo could not be read. Try another one.'); }
-  }
-  function review(url, res, every) {
-    const match = s => C.search(every, s, 1)[0] || C.search(every, s.split(' ').slice(0, 2).join(' '), 1)[0] || null;
-    const rows = res.foods.map(f => ({ label: f.name, unsure: f.unsure, food: match(f.search), g: String(Math.round(f.grams)) }));
-    const extra = res.hidden.slice(0, 3).map(x => ({ label: x.question, food: match(x.search), g: '', extra: true })).filter(x => x.food);
-    const box = h('div'), sum = h('div'), meal = h('select', null, MEALS.map(m => h('option', { selected: m === guessMeal() }, m)));
-    const good = () => [...rows, ...extra].filter(r => r.food && C.num(r.g) > 0).map(r => ({ food: slim(r.food), grams: C.num(r.g), qty: C.num(r.g), portion: null }));
-    const bad = () => rows.some(r => !r.food || !(C.num(r.g) > 0)) || extra.some(r => r.g.trim() && C.num(r.g) == null);
-    const add = btn('Add to log', async () => { const es = good().map(e => ({ ...e, meal: meal.value })); if (await addEntries(k, es)) { closeAll(); tab = 'log'; render(); toast(`${es.length} ${es.length === 1 ? 'food' : 'foods'} added.`, null, null, 'eat'); } }, 'main', { style: 'width:100%' });
-    const upd = () => { sum.replaceChildren(result(C.total(good()))); add.disabled = bad() || !good().length; };
-    const line = r => h('div', { style: 'padding:.7rem 0;border-bottom:1px solid var(--line)' },
-      h('div.row', null, h('div.grow', null, h('b', null, r.label), r.unsure && h('small.note', null, ' · rough guess')), h('div', { style: 'width:5.5rem' }, h('input', grams({ type: 'text', value: r.g, placeholder: r.extra ? 'None' : '', 'aria-label': `Grams of ${r.label}`, oninput: e => { r.g = e.target.value; upd(); } }))), 'g'),
-      h('div.row.between', null, btn(r.food ? `${r.food.name} (change)` : 'No match. Choose a food', () => addSheet(f => { r.food = f; draw(); }), 'text'),
-        r.extra ? h('span.row', null, [['1 tsp', '5'], ['1 tbsp', '14']].map(([t, g]) => btn(t, () => { r.g = g; draw(); }, 'plain'))) : btn('Remove', () => { rows.splice(rows.indexOf(r), 1); draw(); }, 'plain', { 'aria-label': `Remove ${r.label}` })));
-    const draw = () => { box.replaceChildren(...rows.map(line), ...(extra.length ? [h('h2', { style: 'margin-top:1rem' }, 'Anything the photo can’t show?'), ...extra.map(line)] : [])); upd(); };
-    body.replaceChildren(h('img.shot', { src: url, alt: 'Your photo' }), h('p', null, 'Check the amounts. Portion sizes from a photo are estimates.'), box, sum, h('label', null, 'Meal', meal), add); draw();
-  }
-}
-
 // ---------- macro calculator ----------
 const planWeek = () => Math.floor(C.daysBetween(S.settings.plan.start, C.dayKey()) / 7) + 1;
 const overdue = () => S.settings.plan?.delta < 0 && planWeek() > GOALS[S.settings.plan.goal].weeks[1];
-function calculator() {
+function calculator(want) {
   const lb = S.settings.unit === 'lb', last = Object.keys(S.weights).sort().at(-1), out = h('div.stack', { 'aria-live': 'polite' });
   const inp = (label, value = '') => { const i = h('input', grams({ type: 'text', autocomplete: 'off', value })); return [h('label', null, label, i), i]; };
   const [ageL, age] = inp('Age'), [aL, a] = inp(lb ? 'Height (ft)' : 'Height (cm)'), [bL, b] = inp('Height (in)'), [wL, w] = inp(`Weight (${S.settings.unit})`, last ? r1(wt(S.weights[last])) : '');
   const sex = h('select', null, h('option', { value: '' }, 'Choose'), h('option', { value: 'm' }, 'Male'), h('option', { value: 'f' }, 'Female')), act = h('select', null, ACTIVITY.map(([t], i) => h('option', { value: i, selected: i === 2 }, t)));
   const amt = kg => `${r1(Math.abs(lb ? kg / G.LB : kg))} ${S.settings.unit}`, whole = kg => r0(Math.abs(lb ? kg / G.LB : kg));
-  let goal = S.settings.plan?.goal || 'hold';
+  let goal = GOALS[want] ? want : S.settings.plan?.goal || 'hold';
   const show = res => {
     if (!res.goals[goal]) goal = 'hold';
     const x = res.goals[goal], g = GOALS[goal], t = x.targets;
@@ -506,19 +477,19 @@ function settings() {
     await set({ [key]: { ...S.settings[key], [x]: raw ? n : key === 'bulkAdd' ? 0 : null } }); check();
   } }))));
   const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: restore });
-  const key = field('Anthropic API key', { type: 'password', value: s.aiKey, onchange: async e => { await set({ aiKey: e.target.value.trim() }); toast(S.settings.aiKey ? 'Key saved on this phone.' : 'Key removed.'); } });
-  const out = [h('img.brand', { src: 'logo.svg', alt: '', width: 576, height: 384 }), h('h1', { style: 'margin-bottom:1rem' }, 'Settings'),
+  const out = [h('h1.title', null, 'Settings'), trainer(),
     accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
-    h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color, or go with Mr. Durpy. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
+    h('section.set.stack', null, h('h2', null, 'Zeus'), h('p.note', null, 'Pick his look. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Zeus’s look' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n === DURPY ? 'Durpy' : n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
     s.plan ? h('section.set.stack', null, h('h2', null, 'Your plan'), h('p', null, h('b', null, GOALS[s.plan.goal].name), ` · Week ${planWeek()}` + (GOALS[s.plan.goal].weeks ? ` of about ${GOALS[s.plan.goal].weeks.join(' to ')}` : '')), overdue() && h('p.warn', null, 'This cut has run its course. Switch to maintain for a few weeks.'), btn('Change plan', calculator, 'main'), btn('Stop the plan and set my own numbers', async () => { await set({ plan: null }); render(); toast('Plan stopped. Your target numbers didn’t change.'); }, 'text'))
-    : h('section.set.stack', null, h('h2', null, 'Mode'), seg([['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { await set({ mode }); render(); }, 'Mode'),
+    : h('section.set.stack', null, h('h2', null, 'Mode'), seg([['cut', 'Cut'], ['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { if (mode === 'cut') return calculator('cut1'); await set({ mode }); render(); }, 'Mode'),
+      h('p.note', null, 'Cut is for ages 18 and up. It opens the calculator, which sets a safe pace for your body.'),
       s.mode === 'bulk' && h('div.stack', null, h('p.note', null, 'Added on top of your daily targets:'), trio('bulkAdd', 500))),
     h('section.set.stack', null, h('h2', null, 'Daily targets'), h('p.note', null, 'Work them out from your body and goal, or type in numbers from a coach, sports dietitian or doctor.'), btn('Macro calculator', calculator, s.plan ? '' : 'main'),
       seg([['same', 'Same every day'], ['cycle', 'High and low days']], week.mode === 'same' ? 'same' : 'cycle', async m => { await saveSettings(C.switchWeek(S.settings, m === 'same' ? 'same' : week.mode === 'same' ? 'even' : week.mode)); render(); }, 'Through the week'),
       week.mode === 'same' ? trio('training', 2000) : [
         h('h2', null, 'High days'), h('p.note', null, 'Tap the days you want more, like practice and lifting days. The rest are low days.'),
-        h('div.week', { role: 'group', 'aria-label': 'High days' }, [1, 2, 3, 4, 5, 6, 0].map(d => btn('SMTWTFS'[d], async () => {
+        h('div.highdays', { role: 'group', 'aria-label': 'High days' }, [1, 2, 3, 4, 5, 6, 0].map(d => btn('SMTWTFS'[d], async () => {
           const high = week.high.includes(d) ? week.high.filter(x => x !== d) : [...week.high, d];
           if (!high.length || high.length > 6) return toast('Keep at least one high day and one low day.');
           await set({ week: { ...week, high } }); render();
@@ -530,14 +501,12 @@ function settings() {
         } }))] : [h('h2', null, 'High day targets'), trio('training', 2000), h('h2', null, 'Low day targets'), trio('rest', 2000)]],
       sums, week.mode === 'even' && capped() && h('p.note', null, 'Your extra carbs were trimmed so low days don’t drop too far.'), low),
     h('section.set.stack', null, h('h2', null, 'Weight units'), seg([['lb', 'Pounds'], ['kg', 'Kilograms']], s.unit, async unit => { await set({ unit }); render(); }, 'Weight units')),
-    h('section.set.stack', { id: 'ai' }, h('h2', null, 'Photo logging'), h('p.note', null, 'The key stays on this phone and is left out of backups. The account holder has to be an adult, and should set a spending limit.'), key),
     h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, Y.account() ? 'Your log is also saved to your account. A backup is an extra copy you keep yourself.' : 'Your log lives only on this phone. Save a backup now and then, especially before switching phones.'), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
     h('section.set', null, h('p.note', null, 'Food data: USDA FoodData Central (SR Legacy). Packaged foods: ', h('a', { href: 'https://openfoodfacts.org', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Open Food Facts'), ', available under the Open Database License.'))];
   check(); return out.filter(Boolean);
 }
 async function backup() {
-  const { aiKey, ...st } = S.settings;
-  const f = new File([JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: st, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises })], `lanes-backup-${C.dayKey()}.json`, { type: 'application/json' });
+  const f = new File([JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: S.settings, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises })], `olympian-macros-backup-${C.dayKey()}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = h('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -552,10 +521,10 @@ function checkGym(b) {
 async function restore(ev) {
   const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
   try {
-    let b; try { b = JSON.parse(await f.text()); } catch { throw new Error('That file isn’t a Lanes backup.'); }
+    let b; try { b = JSON.parse(await f.text()); } catch { throw new Error('That file isn’t an OLYMPIAN macros backup.'); }
     C.checkBackup(b); checkGym(b); const n = Object.keys(b.days).length;
     if (!await confirmBox('Restore this backup?', `It has ${n} logged ${n === 1 ? 'day' : 'days'} and replaces everything on this phone${Y.account() ? ' and in your account' : ''} now.`, 'Restore backup')) return;
-    const o = { settings: { ...DEFAULTS, ...b.settings, aiKey: S.settings.aiKey }, foods: b.foods, meals: b.meals, weights: b.weights || {}, workouts: b.workouts || [], routines: b.routines || [], exercises: b.exercises || [], active: S.active };
+    const o = { settings: { ...DEFAULTS, ...b.settings }, foods: b.foods, meals: b.meals, weights: b.weights || {}, workouts: b.workouts || [], routines: b.routines || [], exercises: b.exercises || [], active: S.active };
     for (const k in b.days) o['day:' + k] = b.days[k];
     clearTimeout(timer); await running; const old = await db.all(); for (const k in old) if (k === 'sync' || k.startsWith('base:')) o[k] = old[k]; // so the account learns what the restore changed
     await db.replaceAll(o); await load(); render(); toast('Backup restored.'); hooks.saved();
