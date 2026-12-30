@@ -1,7 +1,7 @@
 import * as C from './core.js';
 import * as db from './store.js';
 import * as G from './gym.js';
-import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, mascot, hooks } from './ui.js';
+import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, mascot, DURPY, hooks } from './ui.js';
 import { BUDDY_CSS, SKINS } from './buddy.js';
 import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
@@ -458,7 +458,7 @@ function settings() {
   const out = [h('img.brand', { src: 'logo.svg', alt: '', width: 576, height: 384 }), h('h1', { style: 'margin-bottom:1rem' }, 'Settings'),
     accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
-    h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, Object.keys(SKINS).map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
+    h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color, or go with Mr. Durpy. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
     h('section.set.stack', null, h('h2', null, 'Mode'), seg([['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { await set({ mode }); render(); }, 'Mode'),
       s.mode === 'bulk' && h('div.stack', null, h('p.note', null, 'Added on top of your daily targets:'), trio('bulkAdd', 500))),
     h('section.set.stack', null, h('h2', null, 'Daily targets'), h('p.note', null, 'A coach, sports dietitian or doctor can give you good starting numbers.'), h('h2', null, 'Training day'), trio('training', 2000), h('h2', null, 'Rest day'), h('p.note', null, 'Leave blank to use your training day numbers.'), trio('rest', 2000), sums, low),
@@ -505,4 +505,19 @@ try {
   // Coming back to the app: pick up a new day, and anything logged in another window.
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return syncNow(); if (!$('dialog') && !running) { await (running = load().finally(() => { running = null; })); if (tab !== 'more') render(); } syncNow(); });
 } catch (e) { console.error(e); $('#view').replaceChildren(h('p.warn', null, 'Your log couldn’t be opened. Private browsing can block storage, so try a normal window.')); }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+// Updates: look for one at every open and return. Load it at once if nothing has been touched yet, otherwise offer it and load it on the next return.
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, reload = () => { if (!$('dialog')) location.reload(); };
+  let old = !!sw.controller, touched = false, ready = false;
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = true; }, true);
+  sw.addEventListener('controllerchange', () => {
+    if (!old) { old = true; return; } // the first install, not an update
+    ready = true;
+    if (touched) toast('A new version is ready.', 'Update', () => location.reload()); else reload();
+  });
+  sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (ready) return reload();
+    touched = false; reg.update().catch(() => {});
+  })).catch(console.error);
+}

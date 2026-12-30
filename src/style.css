@@ -98,3 +98,4 @@ h2.sec{font:400 .85rem/1.3 var(--mono);color:var(--dim)}
 .hero.night,.guy.block.night{background:#2d3558;color:var(--ink)}
 .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:.8rem}.tier{border:0;border-radius:16px;padding:.7rem;text-align:left;display:grid;gap:.15rem;min-width:0}.tier small{color:var(--dim);font-size:.85rem}.tier b{font:600 1.3rem/1.1 var(--num)}.pips{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:.2rem 0}.pips i{height:7px;border-radius:4px;background:var(--fog)}.pips i.on{background:var(--m)}
 .brand{display:block;width:100%;height:auto;background:var(--sky);border-radius:20px;padding:.6rem;margin-bottom:1rem}
+.skins button:last-child{grid-column:1/-1}.skins button:last-child .face{width:34%;margin:auto}

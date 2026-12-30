@@ -94,4 +94,4 @@ export function buddyFace(skin = 'Brown') {
   const m = SKINS[skin] || SKINS.Brown, id = 'g' + uid++, A = [1, -1].map(s => arm(id, m, s, { S: [22, 148] }, 3));
   return `<svg viewBox="-180 6 360 238" role="img" aria-label="Mascot"><defs>${parts(id, m)}</defs>${A.map(x => x.edge(K, 13)).join('')}${A.map(x => x.body).join('')}<g transform="translate(0 160) scale(1.12) translate(0 -140)">${[0, 1].map(j => eye(id, m, j, 'mad', [0, 12])).join('')}</g></svg>`;
 }
-export const BUDDY_CSS = '.buddy{display:block;width:100%;overflow:visible}.bf{visibility:hidden}' + [4, 6, 8, 12].map(n => `@keyframes bf${n}{0%{visibility:visible}${Math.floor(1e6 / n) / 1e4}%,100%{visibility:hidden}}`).join('') + '@media(prefers-reduced-motion:reduce){.bf{animation:none!important}.bf.still{visibility:visible}}';
+export const BUDDY_CSS = '.buddy{display:block;width:100%;overflow:visible}.bf{visibility:hidden}' + [4, 6, 7, 8, 12].map(n => `@keyframes bf${n}{0%{visibility:visible}${Math.floor(1e6 / n) / 1e4}%,100%{visibility:hidden}}`).join('') + '@media(prefers-reduced-motion:reduce){.bf{animation:none!important}.bf.still{visibility:visible}}';

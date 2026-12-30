@@ -1,5 +1,6 @@
 import * as db from './store.js';
 import { buddy, buddyFace } from './buddy.js';
+import { durpy, durpyFace } from './durpy.js';
 
 // Shared interface pieces. Text always goes in as text nodes, never as HTML.
 export const $ = s => document.querySelector(s);
@@ -23,10 +24,11 @@ export const btn = (label, onclick, cls = '', props) => h('button' + (cls && '.'
 export const field = (label, props) => h('label', null, label, h('input', { type: 'text', autocomplete: 'off', ...props }));
 export const grams = props => ({ inputmode: 'decimal', ...props });
 // The mascot's drawings are fixed strings from buddy.js, never user text, so parsing them as markup is safe.
+export const DURPY = 'Mr. Durpy';
 export const mascot = { skin: 'Brown', tiers: { p: 0, c: 0, f: 0 } };
 const drawn = (cls, html) => { const el = h('div.' + cls); el.innerHTML = html; return el; };
-export const guy = (pose, cls = 'guy') => drawn(cls, buddy(pose, mascot));
-export const guyFace = skin => { const el = drawn('face', buddyFace(skin)); el.setAttribute('aria-hidden', 'true'); return el; };
+export const guy = (pose, cls = 'guy') => drawn(cls, (mascot.skin === DURPY ? durpy : buddy)(pose, mascot));
+export const guyFace = skin => { const el = drawn('face', skin === DURPY ? durpyFace() : buddyFace(skin)); el.setAttribute('aria-hidden', 'true'); return el; };
 export const hooks = {};
 let toastTimer;
 export function toast(msg, action, fn, pose) {
