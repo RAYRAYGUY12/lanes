@@ -14,12 +14,10 @@ If it’s not a hell yes, it’s a no.
 You are not your mind.
 Pour gasoline on that fire.
 What stands in the way becomes the way.|Marcus Aurelius
-Rowers do more before 8 a.m. than most people do all day.|A rowing saying
 He who has a why to live can bear almost any how.|Friedrich Nietzsche
 We suffer more often in imagination than in reality.|Seneca
 Hard choices, easy life. Easy choices, hard life.|Jerzy Gregorek
 Do the hard thing first.
-Anyone who sees me in a boat has my permission to shoot me.|Steve Redgrave
 Someday, it’s going to be the last time.
 We treat later like a savings account.
 It is not that we have a short time to live, but that we waste much of it.|Seneca

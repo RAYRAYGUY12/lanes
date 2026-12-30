@@ -74,8 +74,8 @@ export function v(tag, props, ...kids) {
   for (const [k, x] of Object.entries(props || {})) if (x != null) el.setAttribute(k, x);
   el.append(...kids.flat(3).filter(k => k != null && k !== false)); return el;
 }
-const PATHS = { dash: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', log: 'M7 3v7a3 3 0 0 0 2 2.8V21M5 3v5M9 3v5M11 3v7a3 3 0 0 1-2 2.8M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z', gym: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', more: 'M5 12h.01M12 12h.01M19 12h.01', plus: 'M12 5v14M5 12h14', scan: 'M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.500 9v6M16 9v6' };
-export const icon = n => v('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': n === 'more' ? 3 : 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, v('path', { d: PATHS[n] }));
+const PATHS = { dash: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', log: 'M7 3v7a3 3 0 0 0 2 2.8V21M5 3v5M9 3v5M11 3v7a3 3 0 0 1-2 2.8M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z', gym: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', more: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c0-3.800 3.200-5.500 7.500-5.500s7.500 1.700 7.500 5.500', plus: 'M12 5v14M5 12h14', scan: 'M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.500 9v6M16 9v6' };
+export const icon = n => v('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, v('path', { d: PATHS[n] }));
 
 /** Tap or drag anywhere on a chart: calls pick(index) for the nearest column. */
 function touchable(svg, n, left, width, pick) {

@@ -14,13 +14,14 @@ const STARTERS = [
 const FRONT = { delts: 'M17 41q11-1 12 11q-6 2-11-2z', chest: 'M1 43q9-3 15 0q3 8-1 14q-7 4-14 0z', biceps: 'M21 55q7 1 8 7q1 7-2 12q-6-1-7-8z', forearms: 'M23 77q6 0 7 3q2 10 2 21h-5q-5-13-4-24z', abs: 'M1 60h8v33q-3 5-8 6z', obliques: 'M11 60l5-2q0 14 1 33l-6 3z', quads: 'M3 104q8-6 15-8q4 20-1 47q-5 4-9 0q-6-18-5-39z', calves: 'M8 154q6-3 8 1q2 14-2 31h-4q-4-16-2-32z' };
 const BACK = { traps: 'M1 33l5 4q7 3 12 4l-6 12-11 12z', delts: 'M19 41q10 0 10 11q-6 2-13-1z', lats: 'M14 53l5 2q0 14-4 24l-14 4v-15z', triceps: 'M21 55q7 1 8 7q1 7-2 12q-6-1-7-8z', forearms: 'M23 77q6 0 7 3q2 10 2 21h-5q-5-13-4-24z', lowback: 'M1 85l13-4 1 11-14 3z', glutes: 'M1 97q9-4 16-2q4 12-2 18q-8 3-14-1z', hams: 'M4 116q7 1 13-1q2 15-2 31q-5 3-8 0q-4-14-3-30z', calves: 'M6 152q6-4 10 0q3 11-1 22q-5 3-8 0q-3-11-1-22z' };
 const SKIN = 'M0 4q9 0 9 12q0 8-5 11v5q3 4 14 6q12 2 13 15q3 20 5 47q1 6-2 9q-4 1-5-4l-6-26-4-14q-1 14-1 28q4 22 0 52q3 20-1 46l5 5h-14l-2-48-5-44h-1z';
+export const bothSides = hit => [figure(FRONT, hit, 50, 'Front'), figure(BACK, hit, 150, 'Back')];
 function figure(parts, hit, cx, name) {
-  const half = flip => v('g', { transform: `translate(${cx} 0)${flip ? ' scale(-1 1)' : ''}` }, v('path', { d: SKIN, class: 'skin' }), Object.entries(parts).map(([m, d]) => v('path', { d, class: 'm' + (hit[m] ? ' m' + hit[m] : '') })));
+  const half = flip => v('g', { transform: `translate(${cx} 0)${flip ? ' scale(-1 1)' : ''}` }, v('path', { d: SKIN, class: 'skin' }), Object.entries(parts).map(([m, d]) => v('path', { d, 'data-m': m, class: 'm' + (hit[m] ? ' m' + hit[m] : '') })));
   return [half(false), half(true), v('text', { x: cx, y: 212, 'text-anchor': 'middle', class: 'tick' }, name)];
 }
 function muscleMap(hit) {
   const names = n => Object.keys(hit).filter(m => hit[m] === n).map(m => G.MUSCLES[m]).join(', ');
-  return h('div.stack', null, v('svg', { viewBox: '0 0 200 218', class: 'body', role: 'img', 'aria-label': `Muscles worked. Main: ${names(2) || 'none'}. Helping: ${names(1) || 'none'}.` }, figure(FRONT, hit, 50, 'Front'), figure(BACK, hit, 150, 'Back')),
+  return h('div.stack', null, v('svg', { viewBox: '0 0 200 218', class: 'body', role: 'img', 'aria-label': `Muscles worked. Main: ${names(2) || 'none'}. Helping: ${names(1) || 'none'}.` }, bothSides(hit)),
     h('div.key', null, h('span', null, h('i', { style: 'background:var(--k)' }), 'Main'), h('span', null, h('i', { style: 'background:#4560ab' }), 'Helping')));
 }
 

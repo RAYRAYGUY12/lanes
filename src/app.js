@@ -6,6 +6,7 @@ import { BUDDY_CSS, SKINS } from './buddy.js';
 import { ACTIVITY, GOALS, plans } from './macros.js';
 import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
+import { profileSection } from './profile.js';
 import { native, shareFile } from './native.js';
 import { QUOTES, nextQuote } from './quotes.js';
 
@@ -74,9 +75,9 @@ async function arrive() {
   const { account: a, then } = got, before = (await db.all()).sync?.uid;
   if (before && before !== a.uid) {
     if (!await confirmBox('Switch accounts?', `This phone has a log from a different account. Switching replaces it with the one saved for ${a.email}. Anything the old account hasn’t saved yet is lost.`, 'Switch')) return;
-    clearTimeout(timer); await running; await db.replaceAll({ settings: { ...DEFAULTS } }); await load();
+    clearTimeout(timer); await running; await db.replaceAll({ settings: { ...DEFAULTS } }); await db.replaceAll({}, COPIES); await load();
   }
-  Y.useAccount(a); tab = 'more'; sync = { state: 'ok', at: 0 }; render();
+  Y.useAccount(a); tab = 'settings'; sync = { state: 'ok', at: 0 }; render();
   if (then === 'delete') return removeAccount();
   await syncNow(); render(); if (sync.state === 'ok') toast('Signed in. Your log is saved to your account.', null, null, 'best');
 }
@@ -97,7 +98,7 @@ function accountSection() {
   const a = Y.account();
   return h('section.set.stack', { id: 'account' }, h('h2', null, 'Account'), a ? [h('p', null, a.email), h('p.note', { id: 'sync', role: 'status' }, SYNC[sync.state]()),
     sync.state === 'signin' && btn('Sign in again', () => signIn(), 'main', { style: 'width:100%' }), h('div.row', null, btn('Sync now', async () => { sync = { ...sync, state: 'ok' }; await syncNow(); }, 'grow'), btn('Sign out', signOut, 'grow')), btn('Delete account and data', removeAccount, 'text')]
-    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts and Zeus to your account, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' })]);
+    : [h('p.note', null, 'Sign in to save your food, targets, weigh-ins, workouts, profile and Zeus to your account by itself, so a lost or new phone doesn’t lose them. The app works the same without it.'), btn('Sign in with Google', () => signIn(), 'main', { style: 'width:100%' })]);
 }
 async function foods() {
   if (!usda) {
@@ -133,12 +134,13 @@ function lane(x, eaten, goal) {
 }
 
 // ---------- screens ----------
+const MORE = ['more', 'targets', 'settings']; // the Profile tab and the two pages inside it
 const go = (t, k = null) => { tab = t; view = k; render(); scrollTo(0, 0); };
 function render() {
   mascot.skin = S.settings.skin; power = C.progress(S.days, S.settings, C.dayKey()); for (const x of C.MACROS) mascot.tiers[x] = power[x].tier;
-  const link = (k, t) => h('button', { type: 'button', onclick: () => go(k), 'aria-current': tab === k ? 'page' : null }, icon(k), t);
-  $('#nav').replaceChildren(link('dash', 'Dashboard'), link('log', 'Food log'), h('button.plus', { type: 'button', onclick: () => addSheet(), 'aria-label': 'Add food' }, icon('plus')), link('gym', 'Gym'), link('more', 'Settings'));
-  $('#view').replaceChildren(...{ dash: dashboard, log: today, gym: () => gymScreen({ S, render }), more: settings }[tab]());
+  const at = MORE.includes(tab) ? 'more' : tab, link = (k, t) => h('button', { type: 'button', onclick: () => go(k), 'aria-current': at === k ? 'page' : null }, icon(k), t);
+  $('#nav').replaceChildren(link('dash', 'Dashboard'), link('log', 'Food log'), h('button.plus', { type: 'button', onclick: () => addSheet(), 'aria-label': 'Add food' }, icon('plus')), link('gym', 'Gym'), link('more', 'Profile'));
+  $('#view').replaceChildren(...{ dash: dashboard, log: today, gym: () => gymScreen({ S, render }), more, targets: more, settings: more }[tab]());
 }
 
 // ---------- dashboard ----------
@@ -197,7 +199,7 @@ function dashboard() {
     goal && tierRow(),
     h('div.panel', null, pages, dots),
     Y.account() && sync.state === 'signin' && h('p.warn', null, 'Your log has stopped saving to your account. ', btn('Sign in again', () => signIn(), 'text')),
-    !goal && h('p.warn', null, 'Set your protein, carb and fat targets to see what’s left each day. ', btn('Calculate them', calculator, 'text'), ' or ', btn('Set targets', () => go('more'), 'text')),
+    !goal && h('p.warn', null, 'Set your protein, carb and fat targets to see what’s left each day. ', btn('Calculate them', calculator, 'text'), ' or ', btn('Set targets', () => go('targets'), 'text')),
     overdue() && h('p.warn', null, `You’ve been cutting for ${planWeek()} weeks. Time for a break at maintain. `, btn('Update my plan', calculator, 'text')),
     h('h2.sec', null, 'Insights'),
     h('div.cards', null,
@@ -275,7 +277,7 @@ function today() {
     }, 'Day type')),
     h('div.lanes', null, C.MACROS.map((x, i) => lane(x, t[x], goal?.[x])), showCal() && h('p.note', null, `Calories: ${r0(t.k)} eaten`)),
   ];
-  if (!goal) out.push(h('p.warn', null, 'No targets yet, so this shows what you’ve eaten. ', btn('Set targets', () => { go('more'); }, 'text')));
+  if (!goal) out.push(h('p.warn', null, 'No targets yet, so this shows what you’ve eaten. ', btn('Set targets', () => go('targets'), 'text')));
   for (const m of MEALS) {
     const es = d.entries.filter(e => e.meal === m);
     if (!es.length) continue;
@@ -462,15 +464,15 @@ function calculator(want) {
     out, h('details', null, h('summary', null, 'How this works'), h('p.note', null, 'Adults: the Mifflin-St Jeor formula and activity levels, the same method calculator.net uses. Ages 13 to 17: the 2023 Dietary Reference Intakes equations, which include food for growth. Protein is set from your weight, about a quarter comes from fat, and carbs fill the rest. Timings are rough averages. Your age, sex and height aren’t saved.'))));
 }
 
-// ---------- settings ----------
+// ---------- profile, targets and settings ----------
 const capped = () => { const w = C.weekOf(S.settings), n = w.high.length, t = C.targets({ ...S.settings, week: { ...w, mode: 'same' } }, 'training'); return t && w.extra * n / (7 - n) > t.c * .25; };
-function settings() {
+function more() {
   const s = S.settings, set = p => saveSettings({ ...S.settings, ...p }), week = C.weekOf(s);
   const low = h('p.warn', { hidden: true }, 'Some days are low for someone in training. Check these numbers with a doctor or sports dietitian.');
   const sums = h('div');
   const check = () => {
     const ts = ['training', 'rest'].map(t => C.targets(S.settings, t)).filter(Boolean); low.hidden = !ts.some(C.targetIsLow);
-    fill(sums, ts.length && (week.mode === 'even' || S.settings.mode === 'bulk') && (week.mode === 'same' ? [['Every day', ts[0]]] : [['High days', ts[0]], ['Low days', ts[1]]]).map(([t, x]) => h('div.item', null, h('span', null, t), mac(x))));
+    fill(sums, ts.length > 0 && (week.mode === 'even' || S.settings.mode === 'bulk') && (week.mode === 'same' ? [['Every day', ts[0]]] : [['High days', ts[0]], ['Low days', ts[1]]]).map(([t, x]) => h('div.item', null, h('span', null, t), mac(x))));
   };
   const trio = (key, max) => h('div.three', null, C.MACROS.map(x => field(NAMES[x] + ' (g)', grams({ value: s[key][x] ?? '', onchange: async e => {
     const raw = e.target.value.trim(), n = C.num(raw, max);
@@ -478,10 +480,18 @@ function settings() {
     await set({ [key]: { ...S.settings[key], [x]: raw ? n : key === 'bulkAdd' ? 0 : null } }); check();
   } }))));
   const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: restore });
-  const out = [h('h1.title', null, 'Settings'), trainer(),
-    accountSection(),
+  const door = (to, t, sub) => h('button.item', { type: 'button', onclick: () => go(to) }, h('span', null, t, h('small', null, sub)), h('span', { 'aria-hidden': 'true' }, '›'));
+  const title = t => h('div.row.phead', null, h('h1.title', null, t), btn('Back to profile', () => go('more')));
+  const out = tab === 'more' ? [h('h1.title', null, 'Profile'), trainer(),
+    h('div', null, door('targets', 'Targets', s.plan ? GOALS[s.plan.goal].name + ' plan' : 'Protein, carbs and fat for each day'), door('settings', 'Settings', 'Account, backup, units and Zeus’s look')),
+    profileSection({ S, save: async (profile, kg) => { if (kg) { const w = { ...S.weights, [C.dayKey()]: kg }; if (!await save('weights', w)) return false; S.weights = w; } const ok = await set({ profile }); render(); return ok; } })]
+  : tab === 'settings' ? [title('Settings'), accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
-    h('section.set.stack', null, h('h2', null, 'Zeus'), h('p.note', null, 'Pick his look. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Zeus’s look' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n === DURPY ? 'Durpy' : n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
+    h('section.set.stack', null, h('h2', null, 'Weight units'), seg([['lb', 'Pounds'], ['kg', 'Kilograms']], s.unit, async unit => { await set({ unit }); render(); }, 'Weight units')),
+    h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, Y.account() ? 'Your log saves to your account by itself. The app also keeps a copy of each of the last 7 days you used it on this phone, in case you need to go back.' : 'The app keeps a copy of each of the last 7 days you used it, in case you need to go back. They’re on this phone only' + (Y.enabled() ? ', so sign in to be safe if you lose it.' : ', so save a backup somewhere else before switching phones.')), btn('Automatic copies', copies), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
+    h('section.set.stack', null, h('h2', null, 'Zeus’s look'), h('p.note', null, 'He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Zeus’s look' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n === DURPY ? 'Durpy' : n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
+    h('section.set', null, h('p.note', null, 'Food data: USDA FoodData Central (SR Legacy). Packaged foods: ', h('a', { href: 'https://openfoodfacts.org', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Open Food Facts'), ', available under the Open Database License. Muscle ranks use data from the ', h('a', { href: 'https://www.openpowerlifting.org', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'OpenPowerlifting'), ' project.'))]
+  : [title('Targets'),
     s.plan ? h('section.set.stack', null, h('h2', null, 'Your plan'), h('p', null, h('b', null, GOALS[s.plan.goal].name), ` · Week ${planWeek()}` + (GOALS[s.plan.goal].weeks ? ` of about ${GOALS[s.plan.goal].weeks.join(' to ')}` : '')), overdue() && h('p.warn', null, 'This cut has run its course. Switch to maintain for a few weeks.'), btn('Change plan', calculator, 'main'), btn('Stop the plan and set my own numbers', async () => { await set({ plan: null }); render(); toast('Plan stopped. Your target numbers didn’t change.'); }, 'text'))
     : h('section.set.stack', null, h('h2', null, 'Mode'), seg([['cut', 'Cut'], ['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { if (mode === 'cut') return calculator('cut1'); await set({ mode }); render(); }, 'Mode'),
       h('p.note', null, 'Cut is for ages 18 and up. It opens the calculator, which sets a safe pace for your body.'),
@@ -500,14 +510,23 @@ function settings() {
           const n = C.num(e.target.value, 300); if (n == null) { e.target.value = week.extra; return toast('Enter a number from 0 to 300.'); }
           await set({ week: { ...week, extra: n } }); render();
         } }))] : [h('h2', null, 'High day targets'), trio('training', 2000), h('h2', null, 'Low day targets'), trio('rest', 2000)]],
-      sums, week.mode === 'even' && capped() && h('p.note', null, 'Your extra carbs were trimmed so low days don’t drop too far.'), low),
-    h('section.set.stack', null, h('h2', null, 'Weight units'), seg([['lb', 'Pounds'], ['kg', 'Kilograms']], s.unit, async unit => { await set({ unit }); render(); }, 'Weight units')),
-    h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, Y.account() ? 'Your log is also saved to your account. A backup is an extra copy you keep yourself.' : 'Your log lives only on this phone. Save a backup now and then, especially before switching phones.'), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
-    h('section.set', null, h('p.note', null, 'Food data: USDA FoodData Central (SR Legacy). Packaged foods: ', h('a', { href: 'https://openfoodfacts.org', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Open Food Facts'), ', available under the Open Database License.'))];
+      sums, week.mode === 'even' && capped() && h('p.note', null, 'Your extra carbs were trimmed so low days don’t drop too far.'), low)];
   check(); return out.filter(Boolean);
 }
+const backupText = () => JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: S.settings, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises });
+const COPIES = 'lanes-copies'; // its own database, so opening the app never has to read them
+/** Keeps a copy of the log for each of the last 7 days the app was used. Today's is refreshed each time you leave the app. */
+async function keepCopy() {
+  if (!Object.keys(S.days).length && !S.workouts.length) return;
+  try { const o = await db.all(COPIES); o[C.dayKey()] = backupText(); await db.replaceAll(Object.fromEntries(Object.entries(o).sort().slice(-7)), COPIES); } catch (e) { console.error(e); }
+}
+async function copies() {
+  const o = await db.all(COPIES).catch(() => ({})), keys = Object.keys(o).sort().reverse();
+  sheet('Automatic copies', h('div.stack', null, keys.length ? h('div', null, keys.map(k => { const b = JSON.parse(o[k]); return h('button.item', { type: 'button', onclick: () => useBackup(o[k]) }, h('span', null, dayName(k), h('small', null, `${Object.keys(b.days).length} logged days, ${b.workouts.length} workouts`)), h('span', null, 'Restore')); }))
+    : h('p', null, 'The first copy is made after you log something and leave the app.')));
+}
 async function backup() {
-  const text = JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: S.settings, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises }), name = `olympian-macros-backup-${C.dayKey()}.json`;
+  const text = backupText(), name = `olympian-macros-backup-${C.dayKey()}.json`;
   if (native) return shareFile(name, text).catch(e => { console.error(e); toast('The backup couldn’t be made. Try again.'); });
   const f = new File([text], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -522,27 +541,29 @@ function checkGym(b) {
   if (!ok) throw new Error('That backup file is not usable: the gym data is damaged.');
 }
 async function restore(ev) {
-  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const f = ev.target.files[0]; ev.target.value = ''; if (f) await useBackup(await f.text());
+}
+async function useBackup(text) {
   try {
-    let b; try { b = JSON.parse(await f.text()); } catch { throw new Error('That file isn’t an OLYMPIAN macros backup.'); }
+    let b; try { b = JSON.parse(text); } catch { throw new Error('That file isn’t an OLYMPIAN macros backup.'); }
     C.checkBackup(b); checkGym(b); const n = Object.keys(b.days).length;
     if (!await confirmBox('Restore this backup?', `It has ${n} logged ${n === 1 ? 'day' : 'days'} and replaces everything on this phone${Y.account() ? ' and in your account' : ''} now.`, 'Restore backup')) return;
     const o = { settings: { ...DEFAULTS, ...b.settings }, foods: b.foods, meals: b.meals, weights: b.weights || {}, workouts: b.workouts || [], routines: b.routines || [], exercises: b.exercises || [], active: S.active };
     for (const k in b.days) o['day:' + k] = b.days[k];
     clearTimeout(timer); await running; const old = await db.all(); for (const k in old) if (k === 'sync' || k.startsWith('base:')) o[k] = old[k]; // so the account learns what the restore changed
-    await db.replaceAll(o); await load(); render(); toast('Backup restored.'); hooks.saved();
+    await db.replaceAll(o); await load(); closeAll(); render(); toast('Backup restored.'); hooks.saved();
   } catch (e) { toast(e.message); }
 }
 
 // ---------- start ----------
 document.title = APP; document.head.append(h('style', null, BUDDY_CSS));
 try {
-  await load(); render();
+  await load(); render(); keepCopy();
   navigator.storage?.persist?.();
   foods().catch(() => {});
-  if (Y.enabled()) { arrive().catch(e => toast(e.message)).then(syncNow); addEventListener('online', syncNow); }
+  if (Y.enabled()) { arrive().catch(e => toast(e.message)).then(syncNow); addEventListener('online', syncNow); setInterval(() => { if (!document.hidden) syncNow(); }, 60000); }
   // Coming back to the app: pick up a new day, and anything logged in another window.
-  document.addEventListener('visibilitychange', async () => { if (document.hidden) return syncNow(); if (!$('dialog') && !running) { await (running = load().finally(() => { running = null; })); if (tab !== 'more') render(); } syncNow(); });
+  document.addEventListener('visibilitychange', async () => { if (document.hidden) { keepCopy(); return syncNow(); } if (!$('dialog') && !running) { await (running = load().finally(() => { running = null; })); if (!MORE.includes(tab)) render(); } syncNow(); });
 } catch (e) { console.error(e); $('#view').replaceChildren(h('p.warn', null, 'Your log couldn’t be opened. Private browsing can block storage, so try a normal window.')); }
 // Updates: look for one at every open and return. Load it at once if nothing has been touched yet, otherwise offer it and load it on the next return.
 if (!native && 'serviceWorker' in navigator) {
