@@ -2,6 +2,8 @@
 const cap = globalThis.Capacitor;
 export const native = !!cap?.isNativePlatform?.();
 const call = (plugin, method, options = {}) => native ? cap.nativePromise(plugin, method, options) : Promise.resolve();
+/** Shows Google's page in Apple's sign-in sheet. Resolves to the address it came back to. */
+export const signInSheet = (url, scheme) => call('SignIn', 'start', { url, scheme }).then(r => r.url);
 const quiet = p => p.catch(e => { console.error(e); });
 
 export const tap = () => { quiet(call('Haptics', 'impact', { style: 'LIGHT' })); };

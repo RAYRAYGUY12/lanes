@@ -12,6 +12,7 @@ await log('writes a backup file', async () => { const { uri } = await call('File
 await log('food list', async () => (await (await fetch('foods.json')).json()).length > 0);
 await log('barcode lookup', async () => (await fetch('https://world.openfoodfacts.org/api/v2/product/3017624010701.json?fields=product_name')).status);
 await log('alerts ask first', async () => { const { display } = await call('LocalNotifications', 'checkPermissions'); if (display !== 'prompt') throw new Error(display); }); // nobody is here to tap Allow, so the alert itself is tried on a real phone
+await log('sign-in is built in', () => call('SignIn', 'start').then(() => { throw new Error('ran with nothing to open'); }, e => { if (e.code !== 'BAD_REQUEST') throw e; }));
 await save('stage1.json'); await wait(12000);
 await log('gym', async () => { click('Gym'); await wait(500); click('Start with push, pull and legs'); await wait(800); click('Start Push'); await wait(800); const set = (l, v) => { const i = document.querySelector(`[aria-label="Set 1 ${l}"]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }; set('weight', '135'); set('reps', '5'); document.querySelector('[aria-label="Set 1 done"]').click(); await wait(1500); return document.querySelector('.rest b').textContent; });
 await save('stage2.json'); await wait(12000);

@@ -70,8 +70,8 @@ const SYNC = {
 };
 const showSync = () => { const el = $('#sync'); if (el) el.textContent = SYNC[sync.state](); };
 /** Runs once at the start, in case this is the way back from Google's sign-in page. */
-async function arrive() {
-  const got = await Y.finishSignIn(); if (!got) return;
+async function arrive(got) {
+  got ||= await Y.finishSignIn(); if (!got) return;
   const { account: a, then } = got, before = (await db.all()).sync?.uid;
   if (before && before !== a.uid) {
     if (!await confirmBox('Switch accounts?', `This phone has a log from a different account. Switching replaces it with the one saved for ${a.email}. Anything the old account hasn’t saved yet is lost.`, 'Switch')) return;
@@ -81,7 +81,7 @@ async function arrive() {
   if (then === 'delete') return removeAccount();
   await syncNow(); render(); if (sync.state === 'ok') toast('Signed in. Your log is saved to your account.', null, null, 'best');
 }
-const signIn = then => Y.startSignIn(then).catch(e => { console.error(e); toast('Sign-in didn’t open. Try again.'); });
+const signIn = then => native ? Y.nativeSignIn(then).then(arrive).catch(e => toast(e.message)) : Y.startSignIn(then).catch(e => { console.error(e); toast('Sign-in didn’t open. Try again.'); });
 async function signOut() {
   await syncNow(); const n = Y.pending(S, base);
   if (!await confirmBox('Sign out?', (n ? `${waiting()} and won’t reach your account until you sign in again. ` : '') + 'Your log stays on this phone.', 'Sign out')) return;

@@ -1,9 +1,8 @@
 // Google sign-in and syncing over Firebase's REST APIs. The phone's own copy always comes first; this keeps an account copy in step.
 import { FIREBASE as F } from './config.js';
-import { native } from './native.js';
+import { native, signInSheet } from './native.js';
 
-// Google refuses to sign people in inside an app's own window, so the iPhone app needs its own way in first.
-export const enabled = () => !native && !!(F.apiKey && F.projectId && F.clientId);
+export const enabled = () => !!(F.apiKey && F.projectId && (native ? F.iosClientId : F.clientId));
 
 // ---------- what gets synced: one document per day, workout or list ----------
 const LISTS = ['foods', 'meals', 'weights', 'routines', 'exercises'];
@@ -72,7 +71,7 @@ const KEY = 'account', LOGIN = 'login';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 export const account = () => read(KEY);
 const keepAccount = a => a ? localStorage.setItem(KEY, JSON.stringify(a)) : localStorage.removeItem(KEY);
-const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+const rand = () => hex(crypto.getRandomValues(new Uint8Array(24)));
 const home = () => location.origin + location.pathname.replace(/index\.html$/, '');
 class SyncError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
 
@@ -88,11 +87,32 @@ async function post(url, body, token) {
   if (r.status === 403) throw new SyncError('denied', why);
   throw new SyncError('server', why);
 }
+const sha = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), hex = a => Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+/** Trades Google's proof of who you are for a Firebase account. */
+async function enter(idToken, nonce, then) {
+  const j = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${F.apiKey}`, { postBody: new URLSearchParams({ id_token: idToken, providerId: 'google.com', nonce }).toString(), requestUri: native ? 'http://localhost' : home(), returnSecureToken: true })
+    .catch(e => { console.error(e); throw new Error(e.kind === 'offline' ? 'No connection. Try signing in again when you’re online.' : 'Google sign-in didn’t work. Try again.'); });
+  return { account: { uid: j.localId, email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + j.expiresIn * 1000, at: Date.now() }, then };
+}
+/** The iPhone app's way in: Google's page opens in Apple's sign-in sheet and hands back a one-time code, which only this app can use (PKCE). */
+export async function nativeSignIn(then = '') {
+  const state = rand(), nonce = rand(), secret = rand(), scheme = F.iosClientId.split('.').reverse().join('.'), redirect_uri = scheme + ':/signin';
+  const challenge = btoa(String.fromCharCode(...await sha(secret))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let back; try { back = await signInSheet('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: F.iosClientId, redirect_uri, response_type: 'code', scope: 'openid email', state, prompt: 'select_account', nonce: hex(await sha(nonce)), code_challenge: challenge, code_challenge_method: 'S256' }), scheme); }
+  catch (e) { if (e.code !== 'CANCELLED') console.error(e); throw new Error(e.code === 'CANCELLED' ? 'Sign-in was cancelled.' : 'Sign-in didn’t open. Try again.'); }
+  const q = new URLSearchParams(back.split('?')[1]?.split('#')[0]);
+  if (q.get('error')) throw new Error(q.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : `Google couldn’t sign you in (${q.get('error')}).`);
+  if (q.get('state') !== state || !q.get('code')) throw new Error('That sign-in didn’t finish. Try again.');
+  let r; try { r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: F.iosClientId, code: q.get('code'), code_verifier: secret, redirect_uri, grant_type: 'authorization_code' }), signal: AbortSignal.timeout(30000) }); }
+  catch { throw new Error('No connection. Try signing in again when you’re online.'); }
+  const j = await r.json().catch(() => null); if (!r.ok || !j?.id_token) { console.error(j?.error); throw new Error('Google sign-in didn’t work. Try again.'); }
+  return enter(j.id_token, nonce, then);
+}
 /** Leaves for Google's own page. It comes back to finishSignIn(). */
 export async function startSignIn(then = '') {
-  const state = rand(), nonce = rand(), hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+  const state = rand(), nonce = rand();
   localStorage.setItem(LOGIN, JSON.stringify({ state, nonce, then }));
-  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: F.clientId, redirect_uri: home(), response_type: 'id_token', scope: 'openid email', state, prompt: 'select_account', nonce: Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') }));
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: F.clientId, redirect_uri: home(), response_type: 'id_token', scope: 'openid email', state, prompt: 'select_account', nonce: hex(await sha(nonce)) }));
 }
 /** Call on every start. Returns null unless this page load is the way back from Google. */
 export async function finishSignIn() {
@@ -101,9 +121,7 @@ export async function finishSignIn() {
   const want = read(LOGIN); localStorage.removeItem(LOGIN);
   if (q.get('error')) throw new Error(q.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : `Google couldn’t sign you in (${q.get('error')}).`);
   if (!want || want.state !== q.get('state') || !q.get('id_token')) throw new Error('That sign-in didn’t finish. Try again.');
-  const j = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${F.apiKey}`, { postBody: new URLSearchParams({ id_token: q.get('id_token'), providerId: 'google.com', nonce: want.nonce }).toString(), requestUri: home(), returnSecureToken: true })
-    .catch(e => { console.error(e); throw new Error(e.kind === 'offline' ? 'No connection. Try signing in again when you’re online.' : 'Google sign-in didn’t work. Try again.'); });
-  return { account: { uid: j.localId, email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + j.expiresIn * 1000, at: Date.now() }, then: want.then };
+  return enter(q.get('id_token'), want.nonce, want.then);
 }
 export const useAccount = keepAccount;
 async function token() {
