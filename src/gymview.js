@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import * as G from './gym.js';
+import { likeOf } from './ranks.js';
 import { readExport, convert } from './gymimport.js';
 import { tap, restAlert } from './native.js';
 import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart, stackChart, guy } from './ui.js';
@@ -31,6 +32,8 @@ export function gymScreen({ S, render }) {
   const all = () => [...S.exercises, ...G.EXERCISES], find = n => all().find(e => e.name === n);
   const on = (t, o) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? o : { year: 'numeric' }) });
   const date = w => on(w.start, { weekday: 'short' });
+  // Other apps round to kg, so 135 lb comes back as 134.99. Anything that close to a quarter is that quarter.
+  const plate = x => { const q = Math.round(x * 4) / 4; return Math.abs(x - q) < .03 ? q : Math.round(x * 100) / 100; };
   const setText = s => (s.w ? `${r1(show(s.w))} × ${s.r}` : `${s.r} reps`);
   const keep = () => { if (!S.active?.end) restAlert(S.active?.rest || null); return save('active', S.active); };
 
@@ -83,7 +86,7 @@ export function gymScreen({ S, render }) {
           const x = e.target.value.trim() ? C.num(e.target.value, max) : 0; if (x == null || (key === 'r' && !Number.isInteger(x))) { e.target.value = val || ''; return toast(key === 'r' ? 'Reps should be a whole number.' : 'Enter a weight.'); }
           s[key] = conv(x); val = x; if (key === 'r' && !x && s.done) { s.done = false; tickB.setAttribute('aria-pressed', 'false'); } keep(); } });
         const reps = num('r', s.r, 'reps', 1000, x => x);
-        return h('div.gset', null, String(i + 1), num('w', s.w ? Math.round(show(s.w) * 100) / 100 : '', 'weight', 2000, store), reps, tickB);
+        return h('div.gset', null, String(i + 1), num('w', s.w ? plate(show(s.w)) : '', 'weight', 2000, store), reps, tickB);
       }),
       h('div.row', { style: 'margin-top:.6rem' }, btn('Add set', async () => { const l = it.sets.at(-1); it.sets.push({ w: l?.w || 0, r: l?.r || 0, done: false }); await keep(); draw(); }, 'grow'), it.sets.length > 1 && btn('Remove last set', async () => { it.sets.pop(); await keep(); draw(); }, 'grow')));
     draw(); return box;
@@ -178,6 +181,22 @@ export function gymScreen({ S, render }) {
     draw(); const d = sheet('Check your import', box);
   }
 
+  /** Turns past sessions into workouts you can start, so they don't have to be typed in again. */
+  function fromPast() {
+    const main = n => { const e = find(n); return e?.main.length ? e.main : find(likeOf(n))?.main || []; };
+    const all = G.daysFrom(S.workouts, main), usual = all.some(x => x.count > 1), found = all.slice(0, 20).map(x => ({ ...x, on: x.count > 1 || !usual, old: S.routines.find(r => r.name.trim().toLowerCase() === x.name.toLowerCase()) }));
+    const go = btn('', async () => {
+      const before = S.routines, pick = found.filter(x => x.on), made = new Map(pick.map(x => [x.old?.id || uid(), x]));
+      const next = [...before.map(r => made.has(r.id) ? { ...r, exercises: made.get(r.id).exercises, days: r.days.length ? r.days : made.get(r.id).days } : r), ...[...made].filter(([, x]) => !x.old).map(([id, x]) => ({ id, name: x.name, days: x.days, exercises: x.exercises }))];
+      if (!await save('routines', next)) return; S.routines = next; d.close(); render();
+      toast(`${pick.length} gym ${pick.length === 1 ? 'day' : 'days'} ready.`, 'Undo', async () => { if (S.routines !== next) return toast('You’ve changed your gym days since, so this can’t be undone.'); S.routines = before; await save('routines', before); render(); });
+    }, 'main', { style: 'width:100%' });
+    const say = () => { const n = found.filter(x => x.on).length; go.textContent = `Add ${n} gym ${n === 1 ? 'day' : 'days'}`; go.disabled = !n; }; say();
+    const d = sheet('Your gym days', h('div.stack', null, found.length ? [h('p', null, 'Worked out from your past sessions. Pick the ones you want. You can rename them or change the lifts after.'),
+      found.map(x => h('label.check', null, h('input', { type: 'checkbox', checked: x.on, onchange: e => { x.on = e.target.checked; say(); } }), h('span', null, x.name, h('small', null, [`${x.count} ${x.count === 1 ? 'session' : 'sessions'}`, x.days.map(i => DOW[i]).join(', '), x.old && 'replaces the lifts in the one you have'].filter(Boolean).join(' · ')), h('small', null, x.exercises.join(', '))))), go]
+      : h('p', null, 'There aren’t any past sessions to work from yet. Import them or log one first.')));
+  }
+
   // ----- the tab itself -----
   const [clockRow, restBar] = S.active && !S.active.end ? timers() : [];
   if (S.active) return [h('div.row.between', { style: 'margin-bottom:.4rem' }, h('h1', null, S.active.name), btn('Discard', async () => { if (await confirmBox(S.active.end ? 'Discard your changes?' : 'Discard this session?', S.active.end ? 'The session goes back to how it was.' : 'The sets you’ve entered will be lost.', 'Discard')) { S.active = null; await keep(); render(); } }, 'text')),
@@ -190,8 +209,8 @@ export function gymScreen({ S, render }) {
     return h('div', null, say, stackChart(wk.map(x => ({ label: on(x.from + 'T12:00'), parts: [{ cls: 'mc', value: x.count }] })), { pick: tell, label: 'Sessions per week, last 8 weeks', least: 4 })); };
   return [h('h1.title', null, 'Gym'),
     ...plans.map(p => h('div.plan', null, h('div.row.between', null, h('h2', null, p.name), btn('Edit', () => planSheet(p), 'text', { 'aria-label': `Edit ${p.name}` })), h('p.note', null, [p.days.includes(dow) ? 'Today' : p.days.slice().sort((a, b) => (a || 7) - (b || 7)).map(i => DOW[i]).join(', '), `${p.exercises.length} exercises`].filter(Boolean).join(' · ')), btn(`Start ${p.name}`, () => start(p.name, p.exercises), p.days.includes(dow) ? 'main' : '', { style: 'width:100%;margin-top:.7rem' }))),
-    !plans.length && h('div.stack', { style: 'margin-bottom:.8rem' }, guy('lift', 'guy.block'), h('p', null, 'Set up a workout for each of your gym days, then start it from here.'), btn('Start with push, pull and legs', async () => { S.routines = STARTERS.map(([name, exercises]) => ({ id: uid(), name, days: [], exercises: [...exercises] })); await save('routines', S.routines); render(); toast('Added. Edit them to fit your gym and pick days.'); }, 'main', { style: 'width:100%' })),
-    h('div.row', null, btn('New workout', () => planSheet(), 'grow'), btn('Empty session', () => start('Workout', []), 'grow')), btn('Import from another app', importSheet, 'text'),
+    !plans.length && h('div.stack', { style: 'margin-bottom:.8rem' }, guy('lift', 'guy.block'), h('p', null, 'Set up a workout for each of your gym days, then start it from here.'), done.length > 0 && btn('Make them from my past sessions', fromPast, 'main', { style: 'width:100%' }), btn('Start with push, pull and legs', async () => { S.routines = STARTERS.map(([name, exercises]) => ({ id: uid(), name, days: [], exercises: [...exercises] })); await save('routines', S.routines); render(); toast('Added. Edit them to fit your gym and pick days.'); }, done.length ? '' : 'main', { style: 'width:100%' })),
+    h('div.row', null, btn('New workout', () => planSheet(), 'grow'), btn('Empty session', () => start('Workout', []), 'grow')), btn('Import from another app', importSheet, 'text'), plans.length > 0 && done.length > 0 && btn('Make gym days from past sessions', fromPast, 'text'),
     done.length && h('h2.sec', null, 'Sessions per week'), done.length && weekChart(),
     lifts.length && h('h2.sec', null, 'Progress by exercise'), lifts.length && long(lifts, 40, n => { const l = G.history(S.workouts, n).at(-1).it; return h('button.item', { type: 'button', onclick: () => progress(n) }, h('span', null, n), h('span.mac', null, G.top(l) ? exact(G.top(l)) : `${G.doneSets(l).reduce((a, s) => a + s.r, 0)} reps`)); }),
     done.length && h('h2.sec', null, 'Past sessions'), done.length && long(done, 100, w => h('button.item', { type: 'button', onclick: () => summary(w) }, h('span', null, w.name, h('small', null, `${date(w)} · ${w.items.length} ${w.items.length === 1 ? 'exercise' : 'exercises'}`))))].filter(Boolean);

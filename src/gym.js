@@ -45,6 +45,32 @@ export function worked(items, find) {
   for (const it of items) { if (!doneSets(it).length) continue; const e = find(it.name); if (!e) continue; for (const x of e.also) m[x] ||= 1; for (const x of e.main) m[x] = 2; }
   return m;
 }
+const SPLIT = { Push: ['chest', 'delts', 'triceps'], Pull: ['lats', 'traps', 'biceps', 'forearms'], Legs: ['quads', 'hams', 'glutes', 'calves'] };
+const UNNAMED = /^(my |new |untitled |empty |quick )?(workout|session|training)?$|^(early |late )?(morning|midday|lunch|noon|afternoon|evening|night)\b/i;
+/** Push, Pull, Legs, Upper body or Full body, from the main muscles of a session's lifts. */
+function splitOf(w, main) {
+  const n = { Push: 0, Pull: 0, Legs: 0 }; let all = 0;
+  for (const it of w.items) { const m = main(it.name).filter(x => !['abs', 'obliques', 'lowback'].includes(x)); if (m.length) all++; for (const x of m) for (const k in SPLIT) if (SPLIT[k].includes(x)) n[k] += 1 / m.length; }
+  if (!all) return null;
+  return Object.keys(n).find(k => n[k] / all >= .6) || ((n.Push + n.Pull) / all >= .8 ? 'Upper body' : 'Full body');
+}
+/**
+ * Gym days worked out from past sessions, most used first: [{ name, count, days, exercises }]. main(name) gives a lift's main muscles.
+ * Sessions are grouped by name, or by what they trained when the other app didn't name them. A lift is in if at least half of the last 4 sessions had it.
+ */
+export function daysFrom(workouts, main) {
+  const groups = new Map();
+  for (const w of [...workouts].sort((a, b) => b.start - a.start)) {
+    if (!w.items.length) continue; const own = w.name.trim().slice(0, 40), name = UNNAMED.test(own) ? splitOf(w, main) : own; if (!name) continue;
+    const k = name.toLowerCase(); if (!groups.has(k)) groups.set(k, { name, list: [] }); groups.get(k).list.push(w);
+  }
+  return [...groups.values()].map(({ name, list }) => {
+    const last = list.slice(0, 4), at = new Map(); for (const w of last) w.items.forEach((it, i) => { at.set(it.name, [...(at.get(it.name) || []), i]); });
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length, often = [0, 0, 0, 0, 0, 0, 0], recent = list.slice(0, 8); for (const w of recent) often[new Date(w.start).getDay()]++;
+    const exercises = [...at].filter(([, a]) => a.length >= last.length / 2).sort((a, b) => mean(a[1]) - mean(b[1])).map(([n]) => n);
+    return { name, count: list.length, days: often.flatMap((n, d) => n >= 2 && n >= recent.length / 3 ? [d] : []), exercises: exercises.length ? exercises : last[0].items.map(i => i.name) };
+  }).sort((a, b) => b.count - a.count);
+}
 export function checkWorkouts(list) {
   const n = x => typeof x === 'number' && Number.isFinite(x) && x >= 0;
   return Array.isArray(list) && list.every(w => w && typeof w.id === 'string' && typeof w.name === 'string' && n(w.start) && typeof w.day === 'string' && Array.isArray(w.items)
