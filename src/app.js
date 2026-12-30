@@ -455,7 +455,7 @@ function settings() {
   } }))));
   const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: restore });
   const key = field('Anthropic API key', { type: 'password', value: s.aiKey, onchange: async e => { await set({ aiKey: e.target.value.trim() }); toast(S.settings.aiKey ? 'Key saved on this phone.' : 'Key removed.'); } });
-  const out = [h('h1', { style: 'margin-bottom:1rem' }, 'Settings'),
+  const out = [h('img.brand', { src: 'logo.svg', alt: '', width: 576, height: 384 }), h('h1', { style: 'margin-bottom:1rem' }, 'Settings'),
     accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
     h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, Object.keys(SKINS).map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),

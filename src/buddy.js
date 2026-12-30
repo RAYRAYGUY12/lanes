@@ -1,72 +1,97 @@
-// The mascot. Every pose is a list of frames drawn from the same parts, so it looks the same everywhere.
+// The mascot: floating eyes, arms and legs, drawn with the same parts as the logo.
 // buddy('lift', { tiers: { p, c, f }, skin }) returns an <svg> string; BUDDY_CSS plays the frames.
 const K = '#191919', RED = '#f0402e', BONE = '#efece4', BUN = '#e8a648';
 export const SKINS = { Light: '#f6cfae', Tan: '#e2a878', Brown: '#c07d4e', Deep: '#8f5835', Dark: '#6f4329', Green: '#7cc05a', Blue: '#5fa8e8', Purple: '#a98be6', Pink: '#f291b5' };
-let uid = 0, SKIN = SKINS.Brown;
-const p = (d, f = 'none', w = 5) => `<path d="${d}" fill="${f}" stroke="${K}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const oval = (x, y, rx, ry, f, w = 5) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="${K}" stroke-width="${w}"/>`;
-const line = (a, b, w, c) => `<path d="M${a}L${b}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+let uid = 0;
+const p = (d, f = 'none', w = 5, c = K) => `<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const flat = (d, f) => `<path d="${d}" fill="${f}"/>`;
+const mix = (hex, to, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('');
 
-const bar = y => p(`M10 ${y}H230`, 'none', 7) + [[8, 26], [22, 18]].map(([x, h]) => [x, 240 - x - 12].map(v => `<rect x="${v}" y="${y - h}" width="12" height="${2 * h}" rx="5" fill="${h > 20 ? RED : BONE}" stroke="${K}" stroke-width="4"/>`).join('')).join('');
+// ---------- parts ----------
+// The arm sits in a 180 x 185 box: shoulder at SH, elbow at EL, fist centre at FI. Upper arm and forearm turn separately.
+const SH = [16, 126], EL = [138, 148], FI = [120, 30], AXIS = 10.2;
+const UPPER = 'M14 150C-4 134 2 106 22 102 30 54 92 52 106 102L144 116C172 126 176 176 134 179 92 168 46 180 14 150z', FORE = 'M108 156C96 132 100 82 108 58L144 52C168 82 184 120 172 154 164 184 122 186 108 156z';
+const parts = (id, m) => { const d = mix(m, 0, .24), l = mix(m, 255, .28); return `<path id="${id}U" d="${UPPER}"/><path id="${id}F" d="${FORE}"/><clipPath id="${id}cu"><use href="#${id}U"/></clipPath><clipPath id="${id}cf"><use href="#${id}F"/></clipPath>${[-43, 43].map((x, i) => `<clipPath id="${id}e${i}"><ellipse cx="${x}" cy="140" rx="43" ry="55"/></clipPath>`).join('')}`
+  + `<g id="${id}u"><g clip-path="url(#${id}cu)">${flat('M6 142C40 158 88 150 118 138L186 130 184 194H0z', d)}${flat('M34 96C42 70 72 64 86 82 74 78 52 80 34 96z', l)}</g>${p('M22 102C22 132 78 146 104 116')}${p('M34 156C56 160 74 156 88 150', 'none', 4)}</g>`
+  + `<g id="${id}f"><g clip-path="url(#${id}cf)">${flat('M144 48C152 84 160 104 146 134 136 150 120 150 104 150L110 194H190V40z', d)}${flat('M114 78C120 74 130 76 132 92 134 108 130 118 124 124 124 106 120 92 114 78z', l)}</g>${p('M106 102C112 118 112 128 104 138')}${p('M134 84C144 104 144 120 134 136', 'none', 4)}${p('M150 158C158 152 162 144 162 136', 'none', 4)}`
+  + `${p('M101 72L148 62 152 46 104 52z', RED, 6)}${p('M104 50C94 40 98 14 116 8 134 0 156 10 156 30 156 44 150 52 142 54z', m, 7)}${flat('M140 12C150 18 152 36 140 49L150 46C156 34 154 18 140 12z', d)}${[[88, 8, 36], [83, 20, 40], [86, 32, 34]].map(([x, y, w]) => `<rect x="${x}" y="${y}" width="${w}" height="15" rx="7.5" fill="${m}" stroke="${K}" stroke-width="5"/>`).join('')}${p('M136 32C130 24 116 26 110 34 104 44 116 52 126 46', m)}</g>`; };
+const turn = ([x, y], a) => { const r = a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [x * c - y * s, x * s + y * c]; };
+/** S (shoulder) or H (hand) says where the arm is; U and F are the angles of the upper arm and forearm, 0 being the logo's flex. */
+function arm(id, m, side, { S, H, U = 0, F = 0, back = false }, tier) {
+  const z = .8 + tier * .05, up = turn([EL[0] - SH[0], EL[1] - SH[1]], U).map(v => v * z), fo = turn([FI[0] - EL[0], FI[1] - EL[1]], F).map(v => v * z);
+  const s = S || [H[0] - up[0] - fo[0], H[1] - up[1] - fo[1]], bulge = (1 + tier * .07) * (back ? -1 : 1);
+  const tu = `rotate(${U + AXIS}) scale(1 ${bulge}) rotate(${-AXIS}) translate(${-SH[0]} ${-SH[1]})`, tf = `translate(${up[0] / z} ${up[1] / z}) rotate(${F}) translate(${-EL[0]} ${-EL[1]})`;
+  const g = inner => `<g transform="scale(${side} 1) translate(${s[0]} ${s[1]}) scale(${z})">${inner}</g>`, use = (k, t, a = '') => `<use href="#${id}${k}" transform="${t}"${a}/>`;
+  return { hand: [side * (s[0] + up[0] + fo[0]), s[1] + up[1] + fo[1]], z,
+    edge: (c, w) => g(['U', 'F'].map((k, i) => use(k, i ? tf : tu, ` fill="${c}" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"`)).join('')),
+    body: g(use('U', tu, ` fill="${m}"`) + use('F', tf, ` fill="${m}"`) + use('u', tu) + use('f', tf)) };
+}
+const LID = { mad: s => `M${s * 103} 70V106L${s * -17} 132V70z` };
+const SHUT = { shut: 'M-24 146q24 20 48 0', happy: 'M-24 154q24-34 48 0', strain: 'M-20 122l36 18-36 18' };
+function eye(id, m, i, kind, look) {
+  const s = i ? 1 : -1, x = s * 43, ring = (f, w) => `<ellipse cx="${x}" cy="140" rx="43" ry="55" fill="${f}" stroke="${K}" stroke-width="${w}"/>`;
+  if (SHUT[kind]) return ring(m, 8) + `<g transform="translate(${x} 0) scale(${-s} 1)">${p(SHUT[kind], 'none', 8)}</g>`;
+  const px = x + (look[0] || -s * 9), py = 140 + look[1];
+  return ring('#fff', 0) + `<g clip-path="url(#${id}e${i})"><ellipse cx="${px}" cy="${py}" rx="19" ry="25" fill="${K}"/><ellipse cx="${px + 6}" cy="${py - 10}" rx="6" ry="8" fill="#fff"/>${kind === 'mad' ? p(LID.mad(s), m, 7) : ''}</g>` + ring('none', 8);
+}
+const BROWS = flat('M-70 62C-62 36-24 26-6 40-2 48-8 52-16 50-34 46-52 50-70 62z', K) + flat('M70 74C58 60 30 58 12 68 6 74 10 82 18 80 36 74 56 74 70 74z', K);
+const MOUTH = { smile: p('M-16 212q16 16 32 0', 'none', 7), open: p('M-24 208q24-10 48 0 4 36-24 36t-24-36z', '#7c1d17', 7) + flat('M-13 236q13-13 26 0-13 11-26 0z', RED), left: p('M-20 218q10-10 20 0t16-4', 'none', 7), right: p('M-16 214q8 14 18 4t18 0', 'none', 7) };
+const shoe = p('M-20-34H18C20-22 20-14 26-10 48-8 66 2 66 20H-22C-26 0-22-18-20-34z', RED, 7) + flat('M36-6C54-4 63 6 63 17H40C46 8 44 0 36-6z', '#fff') + p('M36-7C46 0 46 10 41 18') + p('M-25 19H68Q72 33 60 33H-16Q-28 33-25 19z', '#fff', 6) + p('M8-20L20-24M12-9L25-14', 'none', 5, '#fff') + '<circle cx="-6" cy="-16" r="6" fill="#fff"/>' + p('M-22-34H20', 'none', 9);
+/** top is where the legs start, dy lifts the feet off the ground, out spreads them. */
+const legs = (top, dy, out, glow) => [-1, 1].map(s => `<g transform="scale(${s} 1)">${p(`M18 ${top}C22 ${top + 26} ${50 + out} ${(top + 324 + dy) / 2 - 12} ${46 + out} ${(top + 324 + dy) / 2 + 16} ${44 + out} ${316 + dy} ${38 + out} ${312 + dy} ${38 + out} ${324 + dy}`, 'none', glow ? 19 + glow[1] : 19, glow ? glow[0] : K)}<g transform="translate(${38 + out} ${352 + dy})">${glow ? p('M-20-34H18C20-22 20-14 26-10 48-8 66 2 66 33H-24z', glow[0], glow[1], glow[0]) : shoe}</g></g>`).join('');
+
+// ---------- things he holds and power-ups ----------
+const bar = y => p(`M-272 ${y}H272`, 'none', 12) + [[236, 52, RED], [214, 36, BONE]].map(([x, h, c]) => [x, -x - 22].map(v => `<rect x="${v}" y="${y - h}" width="22" height="${2 * h}" rx="8" fill="${c}" stroke="${K}" stroke-width="7"/>`).join('')).join('');
 function burger(y, bites) {
   const i = 'b' + uid++, cut = [[], [[112, -24, 11], [127, -23, 12]], [[100, -21, 13], [119, -23, 17], [138, -21, 13]]][bites];
   return `<mask id="${i}"><rect width="240" height="240" fill="#fff"/>${cut.map(([x, dy, r]) => `<circle cx="${x}" cy="${y + dy}" r="${r}"/>`).join('')}</mask><g mask="url(#${i})">${p(`M91 ${y - 2}q0-25 29-25t29 25z`, BUN)}${p(`M90 ${y + 9}h60`, 'none', 14)}<path d="M92 ${y + 9}h56" stroke="#7a3d22" stroke-width="6" stroke-linecap="round"/>${p(`M91 ${y + 16}h58q0 14-13 14h-32q-13 0-13-14z`, BUN)}<path d="M90 ${y + 1}q7 9 15 2t15 2 15-2 15-1" fill="none" stroke="#5fae45" stroke-width="6" stroke-linecap="round"/></g>`;
 }
-const flip = q => [240 - q[0], q[1]];
-
-// One arm from shoulder to elbow to hand. The eye sits on the biceps, so it moves with the arm.
-function arm(S, E, H, tier) {
-  const u = 27 + tier * 3, f = 20 + tier * 3.5, r = 14 + tier * 1.3;
-  const dx = E[0] - S[0], dy = E[1] - S[1], len = Math.hypot(dx, dy), s = dx > 0 ? -1 : 1; // the muscle always bulges upward
-  const k = 13 + tier * 4.5, n = [-dy / len * s, dx / len * s], m = [S[0] + dx * .46 + n[0] * k, S[1] + dy * .46 + n[1] * k], a = Math.atan2(dy, dx) * 180 / Math.PI;
-  const shape = (c, o) => line(S, E, u + o, c) + line(E, H, f + o, c) + `<ellipse cx="${m[0]}" cy="${m[1]}" rx="${len * .36 + tier + o / 2}" ry="${20 + tier * 3.5 + o / 2}" transform="rotate(${a} ${m[0]} ${m[1]})" fill="${c}"/><circle cx="${H[0]}" cy="${H[1]}" r="${r + o / 2}" fill="${c}"/>`;
-  const vx = E[0] - H[0], vy = E[1] - H[1], v = Math.hypot(vx, vy), w = [H[0] + vx / v * (r + 9), H[1] + vy / v * (r + 9)], q = [-vy / v * f * .5, vx / v * f * .5];
-  const band = [[17, K], [9, RED]].map(([t, c]) => `<path d="M${w[0] - q[0]} ${w[1] - q[1]}L${w[0] + q[0]} ${w[1] + q[1]}" stroke="${c}" stroke-width="${t}"/>`).join('');
-  return { shape, band, eye: m, H, r };
-}
-const EYE = {
-  open: (x, y, look) => oval(x, y, 13, 15, '#fff', 4) + `<circle cx="${x + look[0]}" cy="${y + look[1]}" r="6.5" fill="${K}"/><circle cx="${x + look[0] + 2}" cy="${y + look[1] - 2}" r="2" fill="#fff"/>`,
-  shut: (x, y) => p(`M${x - 11} ${y}q11 9 22 0`), happy: (x, y) => p(`M${x - 11} ${y + 5}q11-18 22 0`),
-  strain: (x, y) => p(x < 120 ? `M${x - 9} ${y - 9}l18 9-18 9` : `M${x + 9} ${y - 9}l-18 9 18 9`),
-};
-const BROW = { mad: (x, y, s) => p(`M${x - s * 13} ${y - 13}l${s * 25}-10`, 'none', 6), up: (x, y) => p(`M${x - 10} ${y - 21}q10-8 20 0`), '': () => '' };
-const legs = (h, spread) => [-1, 1].map(s => { const a = 120 + s * 20, x = a + s * spread, y = 162 + h; return line([a, 156], [x, y], 17, K) + line([a, 156], [x, y], 8, SKIN) + p(`M${x - s * 8} ${y + 11}q0-15 ${s * 9}-15 ${s * 14} 0 ${s * 15} 15z`, '#fff', 4); }).join('');
+const meal = (y, bites) => `<g transform="translate(-216 ${y - 108}) scale(1.8)">${burger(60, bites)}</g>`;
 // Carbs set the fists on fire.
 const flame = ([x, y], r, n, i) => { if (!n) return ''; const h = 13 + n * 9 + (i % 2) * 5, w = r + 4 + n * 2, k = i % 2 ? 5 : -5, one = (h, w, c, o) => p(`M${x - w} ${y + 4}q-3-${h * .5} ${w * .55 + k}-${h * .75} 0 ${h * .25} ${w * .3} ${h * .3} 0-${h * .5} ${w * .35 - k}-${h + r * .6} 2 ${h * .5} ${w * .6} ${h * .65} ${w * .35} ${h * .25} ${w * .2} ${h * .8 + r * .1}q-${w} ${w} -${2 * w} 0z`, c, o); return one(h, w, '#ff9a1f', 4) + one(h * .55, w * .62, '#ffe05c', 0); };
-const crown = i => p(`M96 ${62 - i % 2 * 3}l-5-28 16 12 13-20 13 20 16-12-5 28z`, '#ffd23f') + `<circle cx="120" cy="${50 - i % 2 * 3}" r="4" fill="${RED}"/>`;
+const crown = i => `<g transform="translate(0 ${i % 4 < 2 ? 0 : -4})">${p('M-38 76l-8-46 26 20 20-34 20 34 26-20-8 46z', '#ffd23f', 7)}<circle cy="58" r="7" fill="${RED}"/></g>`;
+const star = (x, y, s) => p(`M${x} ${y - s}l${s * .3} ${s * .7} ${s * .7} ${s * .3}-${s * .7} ${s * .3}-${s * .3} ${s * .7}-${s * .3}-${s * .7}-${s * .7}-${s * .3} ${s * .7}-${s * .3}z`, '#ffd23f', 6);
+const zed = (x, y, s) => p(`M${x} ${y}h${s}l-${s} ${s}h${s}`, 'none', 7);
+const rays = o => p(o ? 'M0 62V34M-52 70L-70 48M52 70l18-22' : 'M0 66V50M-48 74l-10-12M48 74l10-12', 'none', 8);
 
-/** One frame. r and l are [elbow, hand]; l mirrors r when left out. */
-function frame({ r, l, dy = 0, tiers, i = 0, behind = '', held = '', over = '', h = 18, spread = 0, eyes = 'open', brow = '', look = [0, 1] }) {
-  const L = l || r.map(flip), S = [127, 150 + dy], A = [arm(S, r[0], r[1], tiers.p), arm(flip(S), L[0], L[1], tiers.p)], all = (c, o) => A.map(a => a.shape(c, o)).join('');
-  // Fat gives it the glow.
-  const glow = tiers.f ? [[1, .28], [.55, .45]].map(([z, o]) => `<g opacity="${o}">${all('#2fe0c0', 12 + (tiers.f * 9 + i % 2 * 4) * z)}</g>`).join('') : '';
-  const full = tiers.p + tiers.c + tiers.f === 12;
-  return glow + (h ? legs(h, spread) : '') + behind + A.map(a => behind ? '' : flame(a.H, a.r, held ? Math.min(2, tiers.c) : tiers.c, i)).join('') + all(K, 10) + all(SKIN, 0) + line([120, 150 + dy], [120, A[0].eye[1] + 14], 12, SKIN)
-    + A.map(a => a.band).join('')
-    + A.map((a, j) => EYE[eyes](a.eye[0], a.eye[1], look) + BROW[brow](a.eye[0], a.eye[1], j ? -1 : 1)).join('')
-    + held + A.map((a, j) => (held ? `<circle cx="${a.H[0]}" cy="${a.H[1]}" r="${a.r}" fill="${SKIN}" stroke="${K}" stroke-width="5"/>` : '') + [-5, 1, 7].map(y => p(`M${a.H[0] - 6} ${a.H[1] + y - 1}h12`, 'none', 3)).join('')).join('') + (full && !held && !behind ? crown(i) : '') + over;
+/** One frame. a is the right arm; b is the left one and copies a when left out. dy moves the eyes, feet moves the feet. */
+function frame(id, m, { a, b, dy = 0, feet = 0, out = 0, top = 226, eyes = 'mad', look = [0, 12], brows, mouth, food = '', held = '', over = '', crowned, i = 0 }, tiers) {
+  const A = [arm(id, m, 1, a, tiers.p), arm(id, m, -1, b || a, tiers.p)], edge = (c, w) => A.map(x => x.edge(c, w)).join(''), lift = inner => `<g transform="translate(0 ${dy})">${inner}</g>`;
+  // Fat gives him the glow.
+  const glow = tiers.f ? [[1, .28], [.5, .5]].map(([z, o]) => { const w = 16 + (tiers.f * 15 + i % 2 * 5) * z; return `<g opacity="${o}">${edge('#2fe0c0', w * 1.1)}${lift(`<path d="M-43 140h86" stroke="#2fe0c0" stroke-width="${106 + w}" stroke-linecap="round"/>`)}${legs(top, feet, out, ['#2fe0c0', w])}</g>`; }).join('') : '';
+  const fire = food ? '' : A.map(x => `<g transform="translate(${x.hand[0]} ${x.hand[1]}) scale(${1.75 * x.z})">${flame([0, 0], 15, held ? Math.min(2, tiers.c) : tiers.c, i)}</g>`).join('');
+  return glow + legs(top, feet, out) + lift([0, 1].map(j => eye(id, m, j, eyes, look)).join('') + (brows ? BROWS : '') + (mouth ? MOUTH[mouth] : '') + (crowned && tiers.p + tiers.c + tiers.f === 12 ? crown(i) : '')) + fire + food + held + edge(K, 13) + A.map(x => x.body).join('') + over;
 }
-const rays = o => p(o ? 'M120 48V34M84 56L75 44M156 56l9-12' : 'M120 54V44M88 60l-6-8M152 60l6-8', 'none', 5);
-const star = (x, y, s) => p(`M${x} ${y - s}l${s * .3} ${s * .7} ${s * .7} ${s * .3}-${s * .7} ${s * .3}-${s * .3} ${s * .7}-${s * .3}-${s * .7}-${s * .7}-${s * .3} ${s * .7}-${s * .3}z`, '#ffd23f', 4);
-const zed = (x, y, s) => p(`M${x} ${y}h${s}l-${s} ${s}h${s}`, 'none', 4);
+
+// ---------- poses ----------
+const num = (x, y, t) => typeof x === 'number' ? x + ((y ?? 0) - x) * t : Array.isArray(x) ? x.map((v, i) => num(v, y[i], t)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, num(v, y[k], t)])) : x;
+/** n frames going from one pose towards another; everything that isn't a number stays as it is in the first. */
+const tween = (x, y, n) => Array.from({ length: n }, (_, i) => { const t = i / n; return num(x, y, t * t * (3 - 2 * t)); });
 const POSES = {
-  flex: () => { const a = { r: [[196, 150], [202, 84]] }, b = { r: [[196, 146], [196, 76]], dy: -3 }; return [a, a, b, b, a, { ...a, eyes: 'shut' }, b, b].map(f => ({ brow: 'mad', ...f })); },
-  hello: () => [[[196, 78]], [[212, 78]], [[222, 84]], [[212, 78]]].map(([x]) => ({ r: [[196, 144], x], l: [[44, 152], [30, 188]], brow: 'up' })),
-  lift: () => { const dn = { r: [[208, 176], [190, 120]], held: bar(120), brow: 'mad', dy: 3, spread: 7 }, mid = { r: [[208, 132], [192, 76]], held: bar(76), eyes: 'strain', spread: 7 }, up = { r: [[192, 100], [186, 32]], held: bar(32), brow: 'mad', look: [0, -5], dy: -2, spread: 7 }; return [dn, dn, mid, up, up, up, mid]; },
-  // The burger dips into the gap between the biceps and comes back with a bite missing.
-  eat: tiers => { const f = (y0, n, o, y = y0 - tiers.p * 6) => ({ r: [[207, 146], [154, y + 8]], behind: burger(y, n), look: [0, 1], ...o }); return [f(64, 0, { brow: 'up', look: [0, -6] }), f(74, 0, { brow: 'up', look: [0, -5] }), f(108, 0, { eyes: 'happy' }), f(70, 1, { eyes: 'happy', dy: -3 }), f(72, 1, { eyes: 'happy' }), f(108, 1, { eyes: 'happy' }), f(70, 2, { eyes: 'happy', dy: -3 }), f(72, 2, { eyes: 'happy' })]; },
-  best: () => { const f = (dy, o, s) => ({ r: [[202, 138 + dy], [204, 76 + dy]], dy, spread: dy ? 10 : 2, eyes: 'happy', over: `<g transform="translate(0 28)">${rays(o)}</g>` + star(24, s ? 34 : 42, s ? 17 : 12) + star(220, s ? 24 : 18, s ? 11 : 16) + star(40, 192, s ? 9 : 13) }); return [f(0, 0, 0), f(-14, 1, 1), f(-14, 1, 0), f(0, 0, 1)]; },
-  rest: () => { const f = (dy, z) => ({ r: [[192, 158 + dy], [222, 187]], dy, eyes: 'shut', over: zed(150, 84, 10) + (z > 0 ? zed(168, 58, 14) : '') + (z > 1 ? zed(190, 28, 18) : '') }); return [f(0, 0), f(0, 1), f(3, 2), f(3, 2)]; },
+  flex: () => { const x = { a: { S: [100, 196], U: 0, F: 8 }, dy: 0, crowned: true }, y = { a: { S: [98, 188], U: -4, F: -10 }, dy: -5, crowned: true }; return [...tween(x, y, 4), y, y, ...tween(y, x, 4), x, { ...x, eyes: 'shut' }]; },
+  hello: () => { const f = F => ({ a: { S: [92, 176], U: -14, F }, b: { S: [100, 206], U: 4, F: 4 }, eyes: 'wide', look: [8, 4], brows: true }); return [-12, 0, 14, 26, 30, 26, 14, 0].map(f); },
+  lift: tiers => {
+    const w = tiers.p * 7; // bigger arms grip wider, so they never cover his eyes
+    const dn = { a: { H: [172 + w, 222], U: 0, F: 0 }, dy: 6, out: 8, look: [0, 12] }, up = { a: { H: [170 + w, 14], U: -46, F: -2 }, dy: 0, out: 8, look: [0, -4] };
+    const rise = tween(dn, up, 5).map((f, i) => i ? { ...f, eyes: 'strain' } : f), fall = tween(up, dn, 4);
+    return [dn, dn, ...rise.slice(1), up, up, up, ...fall.slice(1)].map(f => ({ ...f, held: bar(f.a.H[1]) }));
+  },
+  // The burger goes up to his mouth and comes back with a bite missing.
+  eat: () => { const f = (y, bites, o) => ({ a: { H: [62, y + 14], U: 92, F: -72, back: true }, food: meal(y, bites), dy: -22, look: [0, 18], ...o });
+    return [f(274, 0, { eyes: 'wide', mouth: 'smile' }), f(262, 0, { eyes: 'wide', mouth: 'open' }), f(230, 0, { eyes: 'happy', mouth: 'open' }), f(212, 0, { eyes: 'happy', mouth: 'open' }), f(262, 1, { eyes: 'happy', mouth: 'left' }), f(274, 1, { eyes: 'happy', mouth: 'right' }), f(274, 1, { eyes: 'happy', mouth: 'left' }), f(246, 1, { eyes: 'wide', mouth: 'open' }), f(212, 1, { eyes: 'happy', mouth: 'open' }), f(262, 2, { eyes: 'happy', mouth: 'right' }), f(274, 2, { eyes: 'happy', mouth: 'left' }), f(274, 2, { eyes: 'happy', mouth: 'right' })]; },
+  best: () => [0, -14, -30, -36, -30, -14].map((dy, i) => ({ a: { S: [100, 186 + dy * 1.3], U: -16, F: i % 2 ? -4 : 6 }, dy, feet: dy * .7, out: -dy * .5, eyes: 'happy', mouth: 'open', over: `<g transform="translate(0 ${dy})">${rays(i > 1 && i < 5)}</g>` + star(-228, 280, i % 2 ? 26 : 18) + star(230, 300, i % 2 ? 16 : 24) + star(150, -14, i % 2 ? 20 : 14) })),
+  rest: tiers => [[0, 0], [3, 1], [6, 2], [3, 2]].map(([dy, z]) => ({ a: { H: [222, 342 + dy], U: 40, F: 98 }, dy: 44 + dy - tiers.p * 9, top: 268, eyes: 'shut', over: zed(100, 92, 20) + (z > 0 ? zed(136, 44, 28) : '') + (z > 1 ? zed(182, -18, 36) : '') })),
 };
-const SPEED = { flex: .2, hello: .16, lift: .2, eat: .26, best: .14, rest: .6 }, STILL = { lift: 3, eat: 3, best: 1, rest: 3 }, LABEL = { flex: 'Flexing', hello: 'Waving', lift: 'Lifting a barbell', eat: 'Eating a burger', best: 'Celebrating a new best', rest: 'Resting' };
-const wobble = id => [3, 8].map((s, i) => `<filter id="${id}${i}" x="-20" y="-50" width="280" height="270" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="${s}"/><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter>`).join('');
+const SPEED = { flex: .11, hello: .1, lift: .11, eat: .19, best: .09, rest: .6 }, STILL = { flex: 5, hello: 4, lift: 7, eat: 5, best: 3, rest: 3 }, LABEL = { flex: 'Flexing', hello: 'Waving', lift: 'Lifting a barbell', eat: 'Eating a burger', best: 'Celebrating a new best', rest: 'Resting' };
 const NONE = { p: 0, c: 0, f: 0 };
 export const POSE_NAMES = Object.keys(POSES);
 export function buddy(pose, { tiers = NONE, skin = 'Brown' } = {}) {
-  SKIN = SKINS[skin] || SKINS.Brown;
-  const id = 'w' + uid++, fs = POSES[pose](tiers), n = fs.length, t = n * SPEED[pose];
-  return `<svg class="buddy" viewBox="-14 -30 268 240" role="img" aria-label="${LABEL[pose]}"><defs>${wobble(id)}</defs>${fs.map((f, i) => `<g class="bf${i === (STILL[pose] || 0) ? ' still' : ''}" filter="url(#${id}${i % 2})" style="animation:bf${n} ${t}s ${(i / n - 1) * t}s infinite step-end">${frame({ ...f, tiers, i })}</g>`).join('')}</svg>`;
+  const m = SKINS[skin] || SKINS.Brown, id = 'g' + uid++, fs = POSES[pose](tiers), n = fs.length, t = n * SPEED[pose];
+  return `<svg class="buddy" viewBox="-286 -72 572 480" role="img" aria-label="${LABEL[pose]}"><defs>${parts(id, m)}</defs>${fs.map((f, i) => `<g class="bf${i === STILL[pose] ? ' still' : ''}" style="animation:bf${n} ${t}s ${(i / n - 1) * t}s infinite step-end">${frame(id, m, { ...f, i }, tiers)}</g>`).join('')}</svg>`;
 }
-/** Without legs, for the app icon and other small spots. */
-export const buddyFace = (skin = 'Brown') => { SKIN = SKINS[skin] || SKINS.Brown; return `<svg viewBox="16 62 208 112" role="img" aria-label="Mascot"><defs><clipPath id="c${++uid}"><path d="M0 0h240v176H0z"/></clipPath></defs><g clip-path="url(#c${uid})">${frame({ r: [[196, 150], [200, 88]], tiers: { p: 2, c: 0, f: 0 }, brow: 'mad', h: 0 })}</g></svg>`; };
-export const BUDDY_CSS = '.buddy{display:block;width:100%}.bf{visibility:hidden}' + [4, 7, 8].map(n => `@keyframes bf${n}{0%{visibility:visible}${Math.floor(1e6 / n) / 1e4}%,100%{visibility:hidden}}`).join('') + '@media(prefers-reduced-motion:reduce){.bf{animation:none!important}.bf.still{visibility:visible}}';
+/** Eyes and arms only, like the app icon, for small spots. */
+export function buddyFace(skin = 'Brown') {
+  const m = SKINS[skin] || SKINS.Brown, id = 'g' + uid++, A = [1, -1].map(s => arm(id, m, s, { S: [22, 148] }, 3));
+  return `<svg viewBox="-180 6 360 238" role="img" aria-label="Mascot"><defs>${parts(id, m)}</defs>${A.map(x => x.edge(K, 13)).join('')}${A.map(x => x.body).join('')}<g transform="translate(0 160) scale(1.12) translate(0 -140)">${[0, 1].map(j => eye(id, m, j, 'mad', [0, 12])).join('')}</g></svg>`;
+}
+export const BUDDY_CSS = '.buddy{display:block;width:100%;overflow:visible}.bf{visibility:hidden}' + [4, 6, 8, 12].map(n => `@keyframes bf${n}{0%{visibility:visible}${Math.floor(1e6 / n) / 1e4}%,100%{visibility:hidden}}`).join('') + '@media(prefers-reduced-motion:reduce){.bf{animation:none!important}.bf.still{visibility:visible}}';
