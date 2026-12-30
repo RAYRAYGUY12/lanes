@@ -45,13 +45,39 @@ export function looksWrong(m) {
   return diff > 40 && diff > 0.25 * Math.max(est, m.k);
 }
 
-/** Targets for a day, or null when none are set. A blank rest day uses the training numbers. */
+const set3 = t => t && MACROS.every(x => t[x] != null);
+/**
+ * How targets move through the week. mode: same | even (s.training is the weekly average, high days get extra carbs and low
+ * days give them back) | own (s.training is a high day, s.rest a low day). high: weekdays, 0 = Sunday. Days store their type
+ * as 'training' (high) or 'rest' (low), the names they had before high and low days existed.
+ */
+export function weekOf(s) {
+  const w = s.week || {}, high = Array.isArray(w.high) ? w.high : null;
+  return { mode: ['same', 'even', 'own'].includes(w.mode) ? w.mode : set3(s.rest) ? 'own' : 'same', high: high || (set3(s.rest) && !s.week ? [0, 1, 2, 3, 4, 5, 6] : [1, 3, 5]), extra: w.extra >= 0 ? w.extra : 50 };
+}
+export function dayType(s, key) {
+  const w = weekOf(s), [y, m, d] = key.split('-').map(Number);
+  return w.mode === 'same' || w.high.includes(new Date(y, m - 1, d, 12).getDay()) ? 'training' : 'rest';
+}
+/** Targets for a day, or null when none are set. */
 export function targets(s, type) {
-  const ok = t => t && MACROS.every(x => t[x] != null);
-  const base = type === 'rest' && ok(s.rest) ? s.rest : s.training;
-  if (!ok(base)) return null;
-  const add = s.mode === 'bulk' ? s.bulkAdd : {};
-  return Object.fromEntries(MACROS.map(x => [x, base[x] + (add[x] || 0)]));
+  const w = weekOf(s), n = w.high.length, base = w.mode === 'own' && type === 'rest' && set3(s.rest) ? s.rest : s.training;
+  if (!set3(base)) return null;
+  const add = s.mode === 'bulk' ? s.bulkAdd : {}, out = Object.fromEntries(MACROS.map(x => [x, base[x] + (add[x] || 0)]));
+  if (w.mode === 'even' && n > 0 && n < 7) {
+    const down = Math.min(w.extra * n / (7 - n), out.c * .25); // a low day never drops by more than a quarter of its carbs
+    out.c = Math.round(type === 'rest' ? out.c - down : out.c + down * (7 - n) / n);
+  }
+  return out;
+}
+/** Settings for another kind of week, keeping the weekly average the same. */
+export function switchWeek(s, mode) {
+  const w = weekOf(s), plain = { ...s, mode: 'maintain' }, hi = targets(plain, 'training'), lo = targets(plain, 'rest'), n = w.high.length;
+  const week = { ...w, mode, high: n > 0 && n < 7 ? w.high : [1, 3, 5] };
+  if (!hi || mode === w.mode) return { ...s, week };
+  if (mode === 'own') { const t = { ...plain, week: { ...week, mode: w.mode === 'same' ? 'even' : w.mode } }; return { ...s, week, training: targets(t, 'training'), rest: targets(t, 'rest') }; }
+  const avg = w.mode === 'own' ? Object.fromEntries(MACROS.map(x => [x, Math.round((hi[x] * n + lo[x] * (7 - n)) / 7)])) : s.training;
+  return { ...s, week, training: avg, rest: { p: null, c: null, f: null } };
 }
 /** Low enough that a training teenager or adult should have a professional confirm it. */
 export const targetIsLow = t => kcalFromMacros(t) < 2000;
@@ -146,7 +172,7 @@ export function trend(points) {
 }
 
 /**
- * Answers one question: is this person eating enough? By design it can only suggest eating more, never less.
+ * Answers one question: is this person eating enough? By design it can only suggest eating more, never less, and on a planned cut it only speaks up when the cut goes deeper than planned.
  * status: learning | enough | raise (targets are too low) | under (targets are fine, eating isn't reaching them)
  */
 export function fuelCheck(days, weights, settings, today) {
@@ -162,10 +188,10 @@ export function fuelCheck(days, weights, settings, today) {
   if (full.length < 10 || full.length < span * 0.7) return learning;
   const t = trend(pts), avg = full.reduce((s, e) => s + e.kcal, 0) / full.length, burn = avg - t.slope * KCAL_PER_KG;
   if (t.se * KCAL_PER_KG > 300 || burn < 1200 || burn > 7000) return { ...learning, noisy: true };
-  const need = burn + (settings.mode === 'bulk' ? 300 : 150); // the extra covers growth
+  const aim = settings.plan?.delta || 0, need = burn + (aim < 0 ? aim : Math.max(aim, settings.mode === 'bulk' ? 300 : 150)); // the extra covers growth; only a planned cut goes under
   const goals = full.map(e => targets(settings, days[e.k].type)), goal = goals[0] && goals.reduce((s, g) => s + kcalFromMacros(g), 0) / goals.length;
   const carbs = x => Math.min(100, Math.ceil(x / 4 / 5) * 5);
-  const out = { need, burn, losingFast: t.slope * 7 < -0.005 * t.mean, days: full.length, weighIns: pts.length };
+  const out = { need, burn, losingFast: t.slope * 7 < (aim < 0 ? -0.012 : -0.005) * t.mean, days: full.length, weighIns: pts.length };
   if (need - avg <= 100) return { ...out, status: 'enough' };
   if (goal == null || need - goal > 80) return { ...out, status: 'raise', carbs: carbs(need - (goal ?? avg)) };
   return { ...out, status: 'under', carbs: carbs(need - avg) };

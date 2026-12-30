@@ -3,11 +3,12 @@ import * as db from './store.js';
 import * as G from './gym.js';
 import { $, fill, uid, r0, r1, h, btn, field, grams, toast, save, sheet, confirmBox, closeAll, icon, stackChart, guy, guyFace, mascot, DURPY, hooks } from './ui.js';
 import { BUDDY_CSS, SKINS } from './buddy.js';
+import { ACTIVITY, GOALS, plans } from './macros.js';
 import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
 
 const APP = 'Lanes', MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], NAMES = { p: 'Protein', c: 'Carbs', f: 'Fat' };
-const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, aiKey: '', unit: 'lb', mapView: 'consumed', skin: 'Brown' };
+const DEFAULTS = { hideCal: true, mode: 'maintain', training: { p: null, c: null, f: null }, rest: { p: null, c: null, f: null }, bulkAdd: { p: 0, c: 50, f: 0 }, aiKey: '', unit: 'lb', mapView: 'consumed', skin: 'Brown', plan: null, week: null };
 const GYM = () => ({ weights: {}, workouts: [], routines: [], exercises: [], active: null });
 const S = { settings: DEFAULTS, days: {}, foods: {}, meals: [], ...GYM() };
 const showCal = () => !S.settings.hideCal;
@@ -15,11 +16,22 @@ let tab = 'dash', view = null, usda = null; // view: null follows the real date,
 
 // ---------- data ----------
 const curKey = () => view || C.dayKey();
-const day = k => S.days[k] || { type: 'training', entries: [] };
+const day = k => S.days[k] || { type: C.dayType(S.settings, k), entries: [] };
 const targetFor = k => { const d = S.days[k]; return k < C.dayKey() && d && 'target' in d ? d.target : C.targets(S.settings, day(k).type); };
 function saveDay(k, d) {
   d.target = k < C.dayKey() && S.days[k] && 'target' in S.days[k] ? S.days[k].target : C.targets(S.settings, d.type);
   S.days[k] = d; return save('day:' + k, d);
+}
+/** Saves settings, and moves today (and anything logged ahead) onto the new targets. Past days keep theirs. */
+async function saveSettings(next) {
+  const old = S.settings; S.settings = next;
+  if (!await save('settings', next)) { S.settings = old; return false; }
+  const moved = JSON.stringify(old.week) !== JSON.stringify(next.week);
+  for (const k of Object.keys(S.days)) if (k >= C.dayKey()) {
+    const d = S.days[k], type = moved ? C.dayType(next, k) : d.type;
+    if (type !== d.type || JSON.stringify(d.target) !== JSON.stringify(C.targets(next, type))) await saveDay(k, { ...d, type });
+  }
+  return true;
 }
 const addEntries = (k, list) => { const d = day(k); return saveDay(k, { ...d, entries: [...d.entries, ...list.map(e => ({ ...e, id: uid() }))] }); };
 const slim = ({ id, src, name, full, code, per100, portions, checked }) => ({ id, src, name, full, code, per100: { ...per100 }, portions, checked });
@@ -161,7 +173,7 @@ function tierSheet() {
 function hero(n, type) {
   const hr = new Date().getHours(), first = !greeted; greeted = true;
   const [pose, line] = first ? ['hello', hr < 5 ? 'Up late?' : hr < 12 ? 'Good morning.' : hr < 18 ? 'Good afternoon.' : 'Good evening.']
-    : type === 'rest' ? ['rest', 'Rest day. Enjoy it.'] : ['flex', n ? `${n} ${n === 1 ? 'food' : 'foods'} logged today.` : 'Ready when you are.'];
+    : type === 'rest' ? ['rest', 'Low day. Recharge.'] : ['flex', n ? `${n} ${n === 1 ? 'food' : 'foods'} logged today.` : 'Ready when you are.'];
   return h('header.hero.' + pose + (pose === 'flex' && (mascot.tiers.c || mascot.tiers.f) ? '.night' : ''), null, h('div', null, h('h1.logo', null, APP), h('p.mono', null, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })), h('p.line', null, line)), guy(pose));
 }
 function dashboard() {
@@ -176,7 +188,8 @@ function dashboard() {
     goal && tierRow(),
     h('div.panel', null, pages, dots),
     Y.account() && sync.state === 'signin' && h('p.warn', null, 'Your log has stopped saving to your account. ', btn('Sign in again', () => signIn(), 'text')),
-    !goal && h('p.warn', null, 'Set your protein, carb and fat targets to see what’s left each day. ', btn('Set targets', () => go('more'), 'text')),
+    !goal && h('p.warn', null, 'Set your protein, carb and fat targets to see what’s left each day. ', btn('Calculate them', calculator, 'text'), ' or ', btn('Set targets', () => go('more'), 'text')),
+    overdue() && h('p.warn', null, `You’ve been cutting for ${planWeek()} weeks. Time for a break at maintain. `, btn('Update my plan', calculator, 'text')),
     h('h2.sec', null, 'Insights'),
     h('div.cards', null,
       card('Nutrition', 'Last 7 days', h('span.mini', { 'aria-hidden': 'true' }, wk.map(b => h('span', null, ['f', 'c', 'p'].map(x => h('i.' + x.toUpperCase(), { style: `height:${b[x] / max * 100}%` }))))), nutritionSheet),
@@ -216,10 +229,10 @@ function fuelSheet() {
     const inp = h('input', grams({ type: 'text', 'aria-label': `Weight in ${u}`, placeholder: `Weight (${u})` })), out = [];
     if (f.status === 'learning') out.push(h('h2', null, f.noisy ? 'Your weigh-ins vary too much to be sure' : 'Learning what your body uses'),
       h('p', null, f.noisy ? 'Weigh in at the same time of day, on the same scale, before eating. It will settle.' : `It needs 6 weigh-ins over at least 2 weeks, with food logged on most days. So far: ${f.weighIns} weigh-ins and ${f.foodDays} food days in the last 4 weeks.`));
-    if (f.status === 'enough') out.push(h('h2', null, 'You’re eating enough'), h('p', null, 'Your food covers your training and growth. Nothing to change.'));
-    if (f.status === 'raise') out.push(h('h2', null, `Eat about ${f.carbs} g more carbs a day`), h('p', null, 'Your body is using more than your targets give it.'), C.targets(S.settings, 'training') && btn(`Add ${f.carbs} g to my carb targets`, async () => {
-      const up = t => t.c == null ? t : { ...t, c: t.c + f.carbs }; S.settings = { ...S.settings, training: up(S.settings.training), rest: up(S.settings.rest) };
-      if (await save('settings', S.settings)) { draw(); render(); toast('Carb targets raised.'); } }, 'main'));
+    if (f.status === 'enough') out.push(h('h2', null, 'You’re eating enough'), h('p', null, S.settings.plan?.delta < 0 ? 'You’re on track with your cut. Nothing to change.' : 'Your food covers your training and growth. Nothing to change.'));
+    if (f.status === 'raise') out.push(h('h2', null, `Eat about ${f.carbs} g more carbs a day`), h('p', null, S.settings.plan?.delta < 0 ? 'Your cut is going deeper than planned, which costs muscle.' : 'Your body is using more than your targets give it.'), C.targets(S.settings, 'training') && btn(`Add ${f.carbs} g to my carb targets`, async () => {
+      const up = t => t.c == null ? t : { ...t, c: t.c + f.carbs }; 
+      if (await saveSettings({ ...S.settings, training: up(S.settings.training), rest: up(S.settings.rest) })) { draw(); render(); toast('Carb targets raised.'); } }, 'main'));
     if (f.status === 'under') out.push(h('h2', null, `You’re about ${f.carbs} g of carbs short most days`), h('p', null, 'Your targets are right, but you aren’t reaching them. A snack before or after training is the easiest place to add it.'));
     if (f.losingFast) out.push(h('p.warn', null, 'Your weight is dropping quickly. If you didn’t expect that, tell a parent, athletic trainer or doctor.'));
     fill(box, out, h('form.row', { onsubmit: async ev => {
@@ -246,7 +259,7 @@ function today() {
   const step = n => { const x = C.shiftDay(k, n); view = x === now ? null : x; render(); };
   const out = [
     h('div.row.between', null, btn('‹', () => step(-1), '', { 'aria-label': 'Previous day' }), h('h1', null, dayName(k)), btn('›', () => step(1), '', { 'aria-label': 'Next day' })),
-    h('div', { style: 'margin-top:.8rem' }, seg([['training', 'Training day'], ['rest', 'Rest day']], d.type, async type => {
+    C.weekOf(S.settings).mode !== 'same' && h('div', { style: 'margin-top:.8rem' }, seg([['training', 'High day'], ['rest', 'Low day']], d.type, async type => {
       const past = k < now; await saveDay(k, { ...d, type });
       if (past) { S.days[k].target = C.targets(S.settings, type); await save('day:' + k, S.days[k]); }
       render();
@@ -439,14 +452,53 @@ function photoSheet(k) {
   }
 }
 
+// ---------- macro calculator ----------
+const planWeek = () => Math.floor(C.daysBetween(S.settings.plan.start, C.dayKey()) / 7) + 1;
+const overdue = () => S.settings.plan?.delta < 0 && planWeek() > GOALS[S.settings.plan.goal].weeks[1];
+function calculator() {
+  const lb = S.settings.unit === 'lb', last = Object.keys(S.weights).sort().at(-1), out = h('div.stack', { 'aria-live': 'polite' });
+  const inp = (label, value = '') => { const i = h('input', grams({ type: 'text', autocomplete: 'off', value })); return [h('label', null, label, i), i]; };
+  const [ageL, age] = inp('Age'), [aL, a] = inp(lb ? 'Height (ft)' : 'Height (cm)'), [bL, b] = inp('Height (in)'), [wL, w] = inp(`Weight (${S.settings.unit})`, last ? r1(wt(S.weights[last])) : '');
+  const sex = h('select', null, h('option', { value: '' }, 'Choose'), h('option', { value: 'm' }, 'Male'), h('option', { value: 'f' }, 'Female')), act = h('select', null, ACTIVITY.map(([t], i) => h('option', { value: i, selected: i === 2 }, t)));
+  const amt = kg => `${r1(Math.abs(lb ? kg / G.LB : kg))} ${S.settings.unit}`, whole = kg => r0(Math.abs(lb ? kg / G.LB : kg));
+  let goal = S.settings.plan?.goal || 'hold';
+  const show = res => {
+    if (!res.goals[goal]) goal = 'hold';
+    const x = res.goals[goal], g = GOALS[goal], t = x.targets;
+    fill(out, h('h2', null, 'Pick a goal'), h('div.goals', { role: 'group', 'aria-label': 'Goal' }, Object.keys(res.goals).map(id => btn([h('b', null, GOALS[id].name), h('small', null, id === 'hold' ? 'Stay the same' : `${id.startsWith('cut') ? 'Lose' : 'Gain'} ${amt(res.goals[id].kg)} a week`)], () => { goal = id; show(res); out.querySelector('[aria-pressed=true]').focus(); }, '', { 'aria-pressed': String(id === goal) }))),
+      res.why && h('p.note', null, res.why),
+      h('h2', null, `${g.name}: your daily targets`), h('div.three.grams', null, C.MACROS.map(m => h('div', null, h('b', null, `${t[m]} g`), h('small', null, NAMES[m])))),
+      !S.settings.hideCal && h('p.note', null, `About ${x.kcal.toLocaleString()} calories a day.`),
+      x.held && h('p.note', null, 'This is gentler than usual, because going further would drop below a safe minimum amount of food for you.'),
+      h('h2', null, 'How long'), h('p', null, g.weeks ? `About ${g.weeks.join(' to ')} weeks, for a ${x.kg < 0 ? 'loss' : 'gain'} of roughly ${whole(x.kg * g.weeks[0])} to ${whole(x.kg * g.weeks[1])} ${S.settings.unit}. ${g.after || ''}` : 'As long as you like.'), h('p', null, g.expect),
+      h('h2', null, 'The downsides'), h('ul.downs', null, g.downs.map(d => h('li', null, d))),
+      btn('Use these targets', async () => {
+        const old = S.settings, week = C.weekOf(old), next = { ...C.switchWeek(old, week.mode === 'own' ? 'even' : week.mode), mode: 'maintain', training: t, plan: { goal, delta: x.delta, start: C.dayKey() } };
+        if (!await saveSettings(next)) return;
+        closeAll(); render(); toast(`${g.name} targets set.`, 'Undo', async () => { await saveSettings(old); render(); });
+      }, 'main', { style: 'width:100%' }),
+      h('p.note', null, 'This replaces your current targets. If you use high and low days, your week will average out to these numbers. It’s a starting estimate, and real needs vary a lot from person to person, so weigh in and let the fuel check adjust it. Get a doctor’s advice first if you’re pregnant, have a health condition, or have ever had an eating disorder.'));
+  };
+  sheet('Macro calculator', h('div.stack', null, h('form.stack', { onsubmit: e => {
+    e.preventDefault(); const n = i => C.num(i.value), yrs = n(age), cm = lb ? n(a) * 30.48 + (n(b) || 0) * 2.54 : n(a), kg = n(w) * (lb ? G.LB : 1), bad = m => { out.replaceChildren(h('p.warn', null, m)); };
+    if (yrs == null || yrs < 13 || yrs > 80) return bad('This calculator works for ages 13 to 80.');
+    if (!sex.value) return bad('Choose male or female. The formulas need it.');
+    if (!(cm >= 120 && cm <= 230) || lb && (n(b) == null && b.value.trim() || n(b) >= 12)) return bad('Check your height.');
+    if (!(kg >= 30 && kg <= 250)) return bad('Check your weight.');
+    show(plans({ age: Math.floor(yrs), sex: sex.value, kg, cm, act: +act.value })); out.scrollIntoView({ block: 'start' });
+  } }, h('div.two', null, ageL, h('label', null, 'Sex', sex)), h('div' + (lb ? '.three' : '.two'), null, aL, lb && bL, wL), h('label', null, 'Activity', act), h('p.note', null, 'Exercise means 15 to 30 minutes with your heart rate up. Hard training means 45 minutes or more.'), h('button.main', { type: 'submit' }, 'Calculate')),
+    out, h('details', null, h('summary', null, 'How this works'), h('p.note', null, 'Adults: the Mifflin-St Jeor formula and activity levels, the same method calculator.net uses. Ages 13 to 17: the 2023 Dietary Reference Intakes equations, which include food for growth. Protein is set from your weight, about a quarter comes from fat, and carbs fill the rest. Timings are rough averages. Your age, sex and height aren’t saved.'))));
+}
+
 // ---------- settings ----------
+const capped = () => { const w = C.weekOf(S.settings), n = w.high.length, t = C.targets({ ...S.settings, week: { ...w, mode: 'same' } }, 'training'); return t && w.extra * n / (7 - n) > t.c * .25; };
 function settings() {
-  const s = S.settings, set = async p => { S.settings = { ...S.settings, ...p }; await save('settings', S.settings); };
-  const low = h('p.warn', { hidden: true }, 'That’s low for someone in training. Check these numbers with a doctor or sports dietitian.');
-  const sums = h('p.note');
+  const s = S.settings, set = p => saveSettings({ ...S.settings, ...p }), week = C.weekOf(s);
+  const low = h('p.warn', { hidden: true }, 'Some days are low for someone in training. Check these numbers with a doctor or sports dietitian.');
+  const sums = h('div');
   const check = () => {
     const ts = ['training', 'rest'].map(t => C.targets(S.settings, t)).filter(Boolean); low.hidden = !ts.some(C.targetIsLow);
-    sums.textContent = ts.length ? `Today’s lanes use: training ${C.MACROS.map(x => r0(ts[0][x])).join(' / ')} g, rest ${C.MACROS.map(x => r0(ts[1][x])).join(' / ')} g (protein / carbs / fat).` : '';
+    fill(sums, ts.length && (week.mode === 'even' || S.settings.mode === 'bulk') && (week.mode === 'same' ? [['Every day', ts[0]]] : [['High days', ts[0]], ['Low days', ts[1]]]).map(([t, x]) => h('div.item', null, h('span', null, t), mac(x))));
   };
   const trio = (key, max) => h('div.three', null, C.MACROS.map(x => field(NAMES[x] + ' (g)', grams({ value: s[key][x] ?? '', onchange: async e => {
     const raw = e.target.value.trim(), n = C.num(raw, max);
@@ -459,9 +511,24 @@ function settings() {
     accountSection(),
     h('section.set', null, h('label.check', null, h('input', { type: 'checkbox', checked: s.hideCal, onchange: async e => { await set({ hideCal: e.target.checked }); } }), h('span', null, 'Hide calories', h('small', null, 'Removes them from every screen. They’re still recorded, so nothing is lost if you turn this off.')))),
     h('section.set.stack', null, h('h2', null, 'Your guy'), h('p.note', null, 'Pick his color, or go with Mr. Durpy. He powers up as you hit your macros.'), h('div.skins', { role: 'group', 'aria-label': 'Skin color' }, [...Object.keys(SKINS), DURPY].map(n => btn([guyFace(n), n], async () => { await set({ skin: n }); render(); }, '', { 'aria-pressed': String(n === s.skin) })))),
-    h('section.set.stack', null, h('h2', null, 'Mode'), seg([['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { await set({ mode }); render(); }, 'Mode'),
+    s.plan ? h('section.set.stack', null, h('h2', null, 'Your plan'), h('p', null, h('b', null, GOALS[s.plan.goal].name), ` · Week ${planWeek()}` + (GOALS[s.plan.goal].weeks ? ` of about ${GOALS[s.plan.goal].weeks.join(' to ')}` : '')), overdue() && h('p.warn', null, 'This cut has run its course. Switch to maintain for a few weeks.'), btn('Change plan', calculator, 'main'), btn('Stop the plan and set my own numbers', async () => { await set({ plan: null }); render(); toast('Plan stopped. Your target numbers didn’t change.'); }, 'text'))
+    : h('section.set.stack', null, h('h2', null, 'Mode'), seg([['maintain', 'Maintain'], ['bulk', 'Bulk']], s.mode, async mode => { await set({ mode }); render(); }, 'Mode'),
       s.mode === 'bulk' && h('div.stack', null, h('p.note', null, 'Added on top of your daily targets:'), trio('bulkAdd', 500))),
-    h('section.set.stack', null, h('h2', null, 'Daily targets'), h('p.note', null, 'A coach, sports dietitian or doctor can give you good starting numbers.'), h('h2', null, 'Training day'), trio('training', 2000), h('h2', null, 'Rest day'), h('p.note', null, 'Leave blank to use your training day numbers.'), trio('rest', 2000), sums, low),
+    h('section.set.stack', null, h('h2', null, 'Daily targets'), h('p.note', null, 'Work them out from your body and goal, or type in numbers from a coach, sports dietitian or doctor.'), btn('Macro calculator', calculator, s.plan ? '' : 'main'),
+      seg([['same', 'Same every day'], ['cycle', 'High and low days']], week.mode === 'same' ? 'same' : 'cycle', async m => { await saveSettings(C.switchWeek(S.settings, m === 'same' ? 'same' : week.mode === 'same' ? 'even' : week.mode)); render(); }, 'Through the week'),
+      week.mode === 'same' ? trio('training', 2000) : [
+        h('h2', null, 'High days'), h('p.note', null, 'Tap the days you want more, like practice and lifting days. The rest are low days.'),
+        h('div.week', { role: 'group', 'aria-label': 'High days' }, [1, 2, 3, 4, 5, 6, 0].map(d => btn('SMTWTFS'[d], async () => {
+          const high = week.high.includes(d) ? week.high.filter(x => x !== d) : [...week.high, d];
+          if (!high.length || high.length > 6) return toast('Keep at least one high day and one low day.');
+          await set({ week: { ...week, high } }); render();
+        }, '', { 'aria-pressed': String(week.high.includes(d)), 'aria-label': ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d] }))),
+        h('label.check', null, h('input', { type: 'checkbox', checked: week.mode === 'even', onchange: async e => { await saveSettings(C.switchWeek(S.settings, e.target.checked ? 'even' : 'own')); render(); } }), h('span', null, 'Even out the week', h('small', null, 'High days get extra carbs and low days give them back, so your week averages out to your targets.'))),
+        week.mode === 'even' ? [h('h2', null, 'Average day'), trio('training', 2000), field('Extra carbs on a high day (g)', grams({ value: week.extra, onchange: async e => {
+          const n = C.num(e.target.value, 300); if (n == null) { e.target.value = week.extra; return toast('Enter a number from 0 to 300.'); }
+          await set({ week: { ...week, extra: n } }); render();
+        } }))] : [h('h2', null, 'High day targets'), trio('training', 2000), h('h2', null, 'Low day targets'), trio('rest', 2000)]],
+      sums, week.mode === 'even' && capped() && h('p.note', null, 'Your extra carbs were trimmed so low days don’t drop too far.'), low),
     h('section.set.stack', null, h('h2', null, 'Weight units'), seg([['lb', 'Pounds'], ['kg', 'Kilograms']], s.unit, async unit => { await set({ unit }); render(); }, 'Weight units')),
     h('section.set.stack', { id: 'ai' }, h('h2', null, 'Photo logging'), h('p.note', null, 'The key stays on this phone and is left out of backups. The account holder has to be an adult, and should set a spending limit.'), key),
     h('section.set.stack', null, h('h2', null, 'Backup'), h('p.note', null, Y.account() ? 'Your log is also saved to your account. A backup is an extra copy you keep yourself.' : 'Your log lives only on this phone. Save a backup now and then, especially before switching phones.'), h('div.row', null, btn('Save backup', backup, 'grow'), btn('Restore backup', () => imp.click(), 'grow')), imp),
