@@ -1,3 +1,4 @@
+import { cheer } from './native.js';
 import * as db from './store.js';
 import { buddy, buddyFace, TRAINING } from './buddy.js';
 import { durpy, durpyFace } from './durpy.js';
@@ -44,7 +45,7 @@ export const hooks = {};
 let toastTimer;
 export function toast(msg, action, fn, pose) {
   const t = $('#toast');
-  t.classList.toggle('big', !!pose);
+  t.classList.toggle('big', !!pose); if (pose) cheer();
   t.replaceChildren(...(pose ? [guy(pose)] : []), h('span', null, msg), ...(action ? [btn(action, () => { t.hidePopover(); fn(); })] : []));
   if (t.matches(':popover-open')) t.hidePopover(); // reopening keeps it above any open sheet
   t.showPopover(); clearTimeout(toastTimer);

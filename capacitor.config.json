@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.rayrayguy12.olympian",
+  "appName": "OLYMPIAN",
+  "webDir": "docs",
+  "ios": { "backgroundColor": "#191919" },
+  "plugins": { "LocalNotifications": { "presentationOptions": [] } }
+}

@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import * as G from './gym.js';
 import { readExport, convert } from './gymimport.js';
+import { tap, restAlert } from './native.js';
 import { fill, uid, r0, r1, h, v, btn, field, toast, save, sheet, confirmBox, lineChart, stackChart, guy } from './ui.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -30,7 +31,7 @@ export function gymScreen({ S, render }) {
   const on = (t, o) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? o : { year: 'numeric' }) });
   const date = w => on(w.start, { weekday: 'short' });
   const setText = s => (s.w ? `${r1(show(s.w))} × ${s.r}` : `${s.r} reps`);
-  const keep = () => save('active', S.active);
+  const keep = () => { if (!S.active?.end) restAlert(S.active?.rest || null); return save('active', S.active); };
 
   // ----- choosing exercises -----
   function picker(done) {
@@ -76,7 +77,7 @@ export function gymScreen({ S, render }) {
       h('p.note', null, last ? `Last time (${date(last.w)}): ${G.doneSets(last.it).map(setText).join(', ')}${last.it.sets.some(s => s.w) ? ' ' + unit : ''}` : 'First time logging this. Leave weight blank for bodyweight.'),
       h('div.gset.head', null, 'Set', h('span', null, `Weight (${unit})`), h('span', null, 'Reps'), h('span', null, 'Done')),
       it.sets.map((s, i) => {
-        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; rest(s.done); tickB.setAttribute('aria-pressed', s.done); await keep(); if (s.done) toast(it.sets.every(x => x.done) ? `${it.name}: all sets done.` : `Set ${i + 1} done.`, null, null, 'lift'); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
+        const tickB = btn('✓', async () => { if (!s.done && !(s.r > 0)) { reps.focus(); return toast('Enter the reps first.'); } s.done = !s.done; rest(s.done); tap(); tickB.setAttribute('aria-pressed', s.done); await keep(); if (s.done) toast(it.sets.every(x => x.done) ? `${it.name}: all sets done.` : `Set ${i + 1} done.`, null, null, 'lift'); }, 'tick-btn', { 'aria-pressed': String(!!s.done), 'aria-label': `Set ${i + 1} done` });
         const num = (key, val, label, max, conv) => h('input', { type: 'text', inputmode: key === 'w' ? 'decimal' : 'numeric', value: val || '', 'aria-label': `Set ${i + 1} ${label}`, onfocus: e => e.target.select(), onchange: e => {
           const x = e.target.value.trim() ? C.num(e.target.value, max) : 0; if (x == null || (key === 'r' && !Number.isInteger(x))) { e.target.value = val || ''; return toast(key === 'r' ? 'Reps should be a whole number.' : 'Enter a weight.'); }
           s[key] = conv(x); val = x; if (key === 'r' && !x && s.done) { s.done = false; tickB.setAttribute('aria-pressed', 'false'); } keep(); } });

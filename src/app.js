@@ -6,6 +6,7 @@ import { BUDDY_CSS, SKINS } from './buddy.js';
 import { ACTIVITY, GOALS, plans } from './macros.js';
 import * as Y from './sync.js';
 import { gymScreen } from './gymview.js';
+import { native, shareFile } from './native.js';
 import { QUOTES, nextQuote } from './quotes.js';
 
 const APP = 'OLYMPIAN macros', MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], NAMES = { p: 'Protein', c: 'Carbs', f: 'Fat' };
@@ -506,7 +507,9 @@ function settings() {
   check(); return out.filter(Boolean);
 }
 async function backup() {
-  const f = new File([JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: S.settings, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises })], `olympian-macros-backup-${C.dayKey()}.json`, { type: 'application/json' });
+  const text = JSON.stringify({ app: 'lanes', version: 1, saved: new Date().toISOString(), settings: S.settings, days: S.days, foods: S.foods, meals: S.meals, weights: S.weights, workouts: S.workouts, routines: S.routines, exercises: S.exercises }), name = `olympian-macros-backup-${C.dayKey()}.json`;
+  if (native) return shareFile(name, text).catch(e => { console.error(e); toast('The backup couldn’t be made. Try again.'); });
+  const f = new File([text], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = h('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -542,7 +545,7 @@ try {
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return syncNow(); if (!$('dialog') && !running) { await (running = load().finally(() => { running = null; })); if (tab !== 'more') render(); } syncNow(); });
 } catch (e) { console.error(e); $('#view').replaceChildren(h('p.warn', null, 'Your log couldn’t be opened. Private browsing can block storage, so try a normal window.')); }
 // Updates: look for one at every open and return. Load it at once if nothing has been touched yet, otherwise offer it and load it on the next return.
-if ('serviceWorker' in navigator) {
+if (!native && 'serviceWorker' in navigator) {
   const sw = navigator.serviceWorker, reload = () => { if (!$('dialog')) location.reload(); };
   let old = !!sw.controller, touched = false, ready = false;
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = true; }, true);
